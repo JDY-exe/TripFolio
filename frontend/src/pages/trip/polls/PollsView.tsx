@@ -15,6 +15,7 @@ import {
 } from '../../../queries/polls';
 import { getApiErrorMessage } from '../../../utils/api';
 import CreatePollModal from './CreatePollModal';
+import PollReferenceLink from './PollReferenceLink';
 
 /**
  * Displays active trip polls and lets editable members publish new questions.
@@ -126,7 +127,13 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
                       key={`${poll._id}-${index}`}
                       className="rounded-xl bg-surface-container px-4 py-3"
                     >
-                      <Text>{option}</Text>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <Text>{option}</Text>
+                        <PollReferenceLink
+                          option={option}
+                          url={poll.optionUrls?.[index]}
+                        />
+                      </div>
                     </li>
                   ))}
                 </ul>

@@ -5,6 +5,45 @@ export interface PollDraftErrors {
 }
 
 /**
+ * Validates and canonicalizes an optional public HTTP(S) reference URL.
+ * @param value - User-entered reference link.
+ * @returns The normalized URL or a validation error.
+ */
+export const normalizePollReferenceUrl = (
+  value: string,
+): { url?: string; error?: string } => {
+  const trimmed = value.trim();
+  if (!trimmed) return { url: '' };
+  if (trimmed.length > 2048 || /\s/.test(trimmed)) {
+    return { error: 'Enter a valid external http or https URL.' };
+  }
+
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return { error: 'Enter a valid external http or https URL.' };
+  }
+
+  const labels = url.hostname.toLowerCase().split('.');
+  const topLevelDomain = labels.at(-1) ?? '';
+  const validDomainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  const validTopLevelDomain = /^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/;
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    labels.length < 2 ||
+    labels.some((label) => !validDomainLabel.test(label)) ||
+    !validTopLevelDomain.test(topLevelDomain)
+  ) {
+    return { error: 'Enter a valid external http or https URL.' };
+  }
+
+  return { url: url.toString() };
+};
+
+/**
  * Validates a poll draft and returns field-level errors.
  * @param question - Poll prompt entered by the user.
  * @param options - User-entered option values.
