@@ -234,6 +234,63 @@ router.patch("/profile_picture", authenticateToken, async (req, res) => {
     }
 });
 
+/**
+ * Changes the authenticated user's password after verifying their current password.
+ */
+router.patch("/change-password", authenticateToken, async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+        // Validate required fields
+        if (!currentPassword || !newPassword) {
+            return res.status(400).json({
+                message: "Current password and new password are required"
+            });
+        }
+        if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+            return res.status(400).json({
+                message: "Passwords must be valid strings"
+            });
+        }
+        if (currentPassword === newPassword) {
+            return res.status(400).json({
+                message: "New password must be different from your current password"
+            });
+        }
+        // Find the authenticated user
+        const user = await User.findById(req.user.id);
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found"
+            });
+        }
+        // Verify current password
+        const passwordMatches = await bcrypt.compare(
+            currentPassword,
+            user.password
+        );
+        if (!passwordMatches) {
+            return res.status(400).json({
+                message: "Current password is incorrect"
+            });
+        }
+        // Hash and save new password
+        user.password = await bcrypt.hash(newPassword, 12);
+        await user.save();
+
+        return res.status(200).json({
+            message: "Password updated successfully"
+        });
+
+    } catch (error) {
+        console.error("Password update error:", error);
+
+        return res.status(500).json({
+            message: "Server error"
+        });
+    }
+});
+
+
 router.get("/search", authenticateToken, async (req, res) => {
     try {
         const query = String(req.query.username || "").trim();

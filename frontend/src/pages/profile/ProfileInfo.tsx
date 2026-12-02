@@ -11,6 +11,8 @@ export interface ProfileInfoProps {
   pictureUrl?: string;
   /** Opens the full profile-picture view. */
   onPictureClick: () => void;
+  /** Open password modal */
+  onPasswordClick: () => void;
   /** Clears the authenticated account session. */
   onLogout: () => void;
 }
@@ -28,6 +30,7 @@ const ProfileInfo = ({
   pictureUrl,
   onPictureClick,
   onLogout,
+  onPasswordClick,
 }: ProfileInfoProps) => {
   const [failedPictureUrl, setFailedPictureUrl] = useState<string>();
   const showPicture = Boolean(pictureUrl && pictureUrl !== failedPictureUrl);
@@ -76,6 +79,13 @@ const ProfileInfo = ({
             <span className="truncate">{email}</span>
           </Text>
         </div>
+        <button
+          type="button"
+          onClick={onPasswordClick}
+          className="rounded-lg border border-outline px-4 py-2 text-on-surface hover:bg-surface-variant"
+        >
+          Change Password
+        </button>
         <Button
           data-cy="logout"
           className="shrink-0"
