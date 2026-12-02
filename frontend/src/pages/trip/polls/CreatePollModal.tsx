@@ -8,7 +8,11 @@ import {
   TextArea,
   TextField,
 } from '../../../components/common';
-import { getPollDraftErrors, type PollDraftErrors } from './pollValidation';
+import {
+  getPollDraftErrors,
+  normalizePollReferenceUrl,
+  type PollDraftErrors,
+} from './pollValidation';
 
 export interface CreatePollInput {
   question: string;
@@ -87,6 +91,7 @@ const CreatePollModal = ({
    * @returns Nothing; updates local draft state.
    */
   const updateOptionUrl = (index: number, value: string) => {
+    setSubmitted(true);
     setOptionUrls((current) =>
       current.map((url, urlIndex) => (urlIndex === index ? value : url)),
     );
@@ -100,11 +105,12 @@ const CreatePollModal = ({
     setSubmitted(true);
     const trimmedQuestion = question.trim();
     const trimmedOptions = options.map((option) => option.trim());
-    const errors = getPollDraftErrors(question, options);
+    const errors = getPollDraftErrors(question, options, optionUrls);
     if (
       errors.question ||
       errors.form ||
-      errors.options.some((optionError) => Boolean(optionError))
+      errors.options.some((optionError) => Boolean(optionError)) ||
+      errors.optionUrls.some((optionUrlError) => Boolean(optionUrlError))
     )
       return;
 
@@ -115,7 +121,9 @@ const CreatePollModal = ({
     onCreate({
       question: trimmedQuestion,
       options: trimmedOptions,
-      optionUrls: optionUrls.map((url) => url.trim()),
+      optionUrls: optionUrls.map(
+        (url) => normalizePollReferenceUrl(url).url ?? '',
+      ),
     });
   };
 
@@ -123,12 +131,16 @@ const CreatePollModal = ({
     submitted ||
     question.length > 0 ||
     options.some((option) => option.length > 0)
-      ? getPollDraftErrors(question, options)
-      : { options: options.map(() => undefined) };
+      ? getPollDraftErrors(question, options, optionUrls)
+      : {
+          options: options.map(() => undefined),
+          optionUrls: optionUrls.map(() => undefined),
+        };
   const hasErrors =
     Boolean(errors.question) ||
     Boolean(errors.form) ||
-    errors.options.some((optionError) => Boolean(optionError));
+    errors.options.some((optionError) => Boolean(optionError)) ||
+    errors.optionUrls.some((optionUrlError) => Boolean(optionUrlError));
   const publishDisabled = isSubmitting || hasErrors;
 
   return (
@@ -207,6 +219,7 @@ const CreatePollModal = ({
                 maxLength={2048}
                 placeholder="https://..."
                 onChange={(event) => updateOptionUrl(index, event.target.value)}
+                error={submitted ? errors.optionUrls[index] : undefined}
               />
               <IconButton
                 label={`Remove option ${index + 1}`}

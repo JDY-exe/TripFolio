@@ -45,13 +45,18 @@ describe('poll creation mutation', () => {
       _id: 'poll-new',
       question: 'Which activity?',
       options: ['Museum', 'Hike'],
+      optionUrls: ['https://www.tripadvisor.com/', ''],
     };
     client.setQueryData(pollsQueryKey('trip-1'), [existing]);
     vi.mocked(postToApi).mockResolvedValue(saved);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
 
     try {
-      const draft = { question: saved.question, options: saved.options };
+      const draft = {
+        question: saved.question,
+        options: saved.options,
+        optionUrls: ['https://www.tripadvisor.com/', ''],
+      };
       await captureCreatePoll(client).mutateAsync(draft);
       expect(postToApi).toHaveBeenCalledWith('/trip/trip-1/polls', draft);
       expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([

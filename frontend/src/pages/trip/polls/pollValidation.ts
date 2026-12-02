@@ -1,6 +1,7 @@
 export interface PollDraftErrors {
   question?: string;
   options: (string | undefined)[];
+  optionUrls: (string | undefined)[];
   form?: string;
 }
 
@@ -52,11 +53,15 @@ export const normalizePollReferenceUrl = (
 export const getPollDraftErrors = (
   question: string,
   options: string[],
+  optionUrls: string[] = [],
 ): PollDraftErrors => {
   const trimmedQuestion = question.trim();
   const trimmedOptions = options.map((option) => option.trim());
   const errors: PollDraftErrors = {
     options: options.map(() => undefined),
+    optionUrls: options.map(
+      (_, index) => normalizePollReferenceUrl(optionUrls[index] ?? '').error,
+    ),
   };
 
   if (!trimmedQuestion) {
@@ -71,6 +76,8 @@ export const getPollDraftErrors = (
 
   if (options.length < 2) {
     errors.form = 'Add at least two options.';
+  } else if (optionUrls.length > options.length) {
+    errors.form = 'Provide one reference-link field for each poll option.';
   }
 
   trimmedOptions.forEach((option, index) => {
