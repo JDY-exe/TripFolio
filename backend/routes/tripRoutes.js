@@ -64,6 +64,7 @@ router.get('/user/invites', getTripInvitations);
 router.patch('/:id/invites/accept', acceptTripInvitation);
 router.patch('/:id/invites/reject', rejectTripInvitation);
 router.patch('/:id/members/:userId/role', updateTripMemberRole);
+router.get('/:id/polls', pollController.getTripPolls);
 router.post('/:id/polls', pollController.createTripPoll);
 router.get('/:id', getTrip);
 router.patch('/:id/visibility', updateTripVisibility);

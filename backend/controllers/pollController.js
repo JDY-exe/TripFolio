@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Poll = require('../models/Poll');
 const Trip = require('../models/trip');
-const { canEditTrip, getTripRole } = require('../utils/tripAccess');
+const { canEditTrip, canReadTrip, getTripRole } = require('../utils/tripAccess');
 
 const MAX_POLL_OPTIONS = 6;
 
@@ -45,6 +45,33 @@ const validatePollDraft = (body) => {
 };
 
 /**
+ * Lists active polls after confirming the caller can read the trip.
+ * @param {import('express').Request} req - Authenticated request with a trip ID.
+ * @param {import('express').Response} res - Express response.
+ * @returns {Promise<import('express').Response>} The active polls or an API error.
+ */
+const getTripPolls = async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid trip ID' });
+    }
+
+    const trip = await Trip.findById(req.params.id);
+    if (!trip || !canReadTrip(trip, req.user.id)) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+
+    const polls = await Poll.find({
+      tripId: trip._id,
+      status: 'active',
+    }).sort({ createdAt: -1 });
+    return res.status(200).json(polls);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+/**
  * Creates a poll for an editable, active trip.
  * @param {import('express').Request} req - Authenticated request containing the poll draft.
  * @param {import('express').Response} res - Express response.
@@ -85,4 +112,4 @@ const createTripPoll = async (req, res) => {
   }
 };
 
-module.exports = { createTripPoll, validatePollDraft };
+module.exports = { createTripPoll, getTripPolls, validatePollDraft };

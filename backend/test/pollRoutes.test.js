@@ -15,6 +15,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
 
   const original = {
     tripFindById: Trip.findById,
+    pollFind: Poll.find,
     pollSave: Poll.prototype.save,
   };
   const ids = Object.fromEntries(
@@ -39,8 +40,22 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     [ids.archivedTrip, makeTrip(ids.archivedTrip, true)],
   ]);
   const polls = [];
+  let lastFindFilter;
 
   Trip.findById = async (id) => trips.get(String(id)) ?? null;
+  Poll.find = (filter) => {
+    lastFindFilter = filter;
+    return {
+      sort: async () =>
+        polls
+          .filter(
+            (poll) =>
+              String(poll.tripId) === String(filter.tripId) &&
+              poll.status === filter.status,
+          )
+          .sort((a, b) => b.createdAt - a.createdAt),
+    };
+  };
   Poll.prototype.save = async function savePoll() {
     await this.validate();
     this.createdAt = new Date();
@@ -72,6 +87,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     Trip.findById = original.tripFindById;
+    Poll.find = original.pollFind;
     Poll.prototype.save = original.pollSave;
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
@@ -86,6 +102,19 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   assert.deepEqual(created.data.options, ['Museum', 'Hike']);
   assert.equal(created.data.createdBy, ids.editor);
   assert.equal(polls.length, 1);
+
+  const list = await fetch(
+    `http://127.0.0.1:${server.address().port}/trip/${ids.trip}/polls`,
+    {
+      headers: {
+        Authorization: `Bearer ${jwt.sign({ id: ids.viewer }, process.env.JWT_SECRET)}`,
+      },
+    },
+  );
+  assert.equal(list.status, 200);
+  const listedPolls = await list.json();
+  assert.equal(listedPolls.length, 1);
+  assert.equal(lastFindFilter.status, 'active');
 
   const duplicate = await request(`/trip/${ids.trip}/polls`, ids.owner, {
     question: 'Question?',
