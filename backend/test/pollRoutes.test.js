@@ -96,11 +96,16 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   const created = await request(`/trip/${ids.trip}/polls`, ids.editor, {
     question: '  Which activity? ',
     options: [' Museum ', 'Hike'],
+    optionUrls: ['https://www.tripadvisor.com', ''],
   });
   assert.equal(created.response.status, 201);
   assert.equal(created.data.question, 'Which activity?');
   assert.deepEqual(created.data.options, ['Museum', 'Hike']);
   assert.equal(created.data.createdBy, ids.editor);
+  assert.deepEqual(created.data.optionUrls, [
+    'https://www.tripadvisor.com/',
+    '',
+  ]);
   assert.equal(polls.length, 1);
 
   const list = await fetch(

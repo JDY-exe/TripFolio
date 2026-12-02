@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { normalizePollReferenceUrl } = require('../utils/pollReferenceUrl');
 
 const pollSchema = new mongoose.Schema(
   {
@@ -33,6 +34,20 @@ const pollSchema = new mongoose.Schema(
           new Set(options.map((option) => option.trim().toLowerCase())).size ===
             options.length,
         message: 'Polls require two to six unique, non-empty options.',
+      },
+    },
+    optionUrls: {
+      type: [String],
+      default: [],
+      validate: {
+        validator: function validateOptionUrls(urls) {
+          if (urls.length === 0) return true;
+          return (
+            urls.length === this.options.length &&
+            urls.every((url) => !normalizePollReferenceUrl(url).error)
+          );
+        },
+        message: 'Reference links must be valid HTTP or HTTPS URLs.',
       },
     },
     status: {

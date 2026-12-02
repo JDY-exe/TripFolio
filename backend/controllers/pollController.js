@@ -2,13 +2,14 @@ const mongoose = require('mongoose');
 const Poll = require('../models/Poll');
 const Trip = require('../models/trip');
 const { canEditTrip, canReadTrip, getTripRole } = require('../utils/tripAccess');
+const { normalizePollReferenceUrl } = require('../utils/pollReferenceUrl');
 
 const MAX_POLL_OPTIONS = 6;
 
 /**
  * Trims and validates a poll question and answer options.
  * @param {object} body - Untrusted request body.
- * @returns {{question: string, options: string[]} | {error: string}} A valid poll draft or validation error.
+ * @returns {{question: string, options: string[], optionUrls: string[]} | {error: string}} A valid poll draft or validation error.
  */
 const validatePollDraft = (body) => {
   const question =
@@ -41,7 +42,26 @@ const validatePollDraft = (body) => {
     return { error: 'Poll options must be unique.' };
   }
 
-  return { question, options };
+  if (body.optionUrls !== undefined && !Array.isArray(body.optionUrls)) {
+    return { error: 'Reference links must be supplied as an array.' };
+  }
+
+  const suppliedUrls = body.optionUrls ?? [];
+  if (suppliedUrls.length > 0 && suppliedUrls.length !== options.length) {
+    return { error: 'Provide one reference-link field for each poll option.' };
+  }
+
+  const normalizedUrls = options.map((_, index) =>
+    normalizePollReferenceUrl(suppliedUrls[index] ?? ''),
+  );
+  const invalidUrl = normalizedUrls.find((result) => result.error);
+  if (invalidUrl) return { error: invalidUrl.error };
+
+  return {
+    question,
+    options,
+    optionUrls: normalizedUrls.map((result) => result.url ?? ''),
+  };
 };
 
 /**
@@ -104,6 +124,7 @@ const createTripPoll = async (req, res) => {
       createdBy: req.user.id,
       question: draft.question,
       options: draft.options,
+      optionUrls: draft.optionUrls,
     });
     await poll.save();
     return res.status(201).json(poll);
