@@ -1,0 +1,120 @@
+const assert = require('node:assert/strict');
+const { createServer } = require('node:http');
+const test = require('node:test');
+const express = require('express');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
+
+const Poll = require('../models/Poll');
+const Trip = require('../models/trip');
+const tripRoutes = require('../routes/tripRoutes');
+
+test('POST /trip/:id/polls creates polls for editors and rejects invalid requests', async (t) => {
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'trip-poll-route-secret';
+
+  const original = {
+    tripFindById: Trip.findById,
+    pollSave: Poll.prototype.save,
+  };
+  const ids = Object.fromEntries(
+    ['trip', 'archivedTrip', 'owner', 'editor', 'viewer', 'stranger'].map(
+      (key) => [key, new mongoose.Types.ObjectId().toString()],
+    ),
+  );
+  const makeTrip = (id, archived = false) =>
+    new Trip({
+      _id: id,
+      ownerId: ids.owner,
+      users: [ids.owner, ids.editor, ids.viewer],
+      viewerIds: [ids.viewer],
+      name: 'Poll Test Trip',
+      location: 'Test destination',
+      startDate: new Date('2030-01-01'),
+      endDate: new Date('2030-01-05'),
+      archived,
+    });
+  const trips = new Map([
+    [ids.trip, makeTrip(ids.trip)],
+    [ids.archivedTrip, makeTrip(ids.archivedTrip, true)],
+  ]);
+  const polls = [];
+
+  Trip.findById = async (id) => trips.get(String(id)) ?? null;
+  Poll.prototype.save = async function savePoll() {
+    await this.validate();
+    this.createdAt = new Date();
+    this.updatedAt = this.createdAt;
+    polls.push(this);
+    return this;
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use('/trip', tripRoutes);
+  const server = createServer(app);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const request = async (path, userId, body) => {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${jwt.sign({ id: userId }, process.env.JWT_SECRET)}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    return { response, data: await response.json() };
+  };
+
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    Trip.findById = original.tripFindById;
+    Poll.prototype.save = original.pollSave;
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
+  });
+
+  const created = await request(`/trip/${ids.trip}/polls`, ids.editor, {
+    question: '  Which activity? ',
+    options: [' Museum ', 'Hike'],
+  });
+  assert.equal(created.response.status, 201);
+  assert.equal(created.data.question, 'Which activity?');
+  assert.deepEqual(created.data.options, ['Museum', 'Hike']);
+  assert.equal(created.data.createdBy, ids.editor);
+  assert.equal(polls.length, 1);
+
+  const duplicate = await request(`/trip/${ids.trip}/polls`, ids.owner, {
+    question: 'Question?',
+    options: ['Same', ' same '],
+  });
+  assert.equal(duplicate.response.status, 400);
+
+  const deniedViewer = await request(`/trip/${ids.trip}/polls`, ids.viewer, {
+    question: 'Question?',
+    options: ['A', 'B'],
+  });
+  assert.equal(deniedViewer.response.status, 403);
+
+  const stranger = await request(`/trip/${ids.trip}/polls`, ids.stranger, {
+    question: 'Question?',
+    options: ['A', 'B'],
+  });
+  assert.equal(stranger.response.status, 404);
+
+  const archived = await request(
+    `/trip/${ids.archivedTrip}/polls`,
+    ids.owner,
+    { question: 'Question?', options: ['A', 'B'] },
+  );
+  assert.equal(archived.response.status, 409);
+
+  const invalidTrip = await request('/trip/not-an-id/polls', ids.owner, {
+    question: 'Question?',
+    options: ['A', 'B'],
+  });
+  assert.equal(invalidTrip.response.status, 400);
+});
