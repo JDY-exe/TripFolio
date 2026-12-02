@@ -19,6 +19,7 @@ import SharedTripItinerary from './itinerary/reading/SharedTripItinerary';
 import LedgerView from './ledger/LedgerView';
 import LogisticsView from './logistics/LogisticsView';
 import TripSettings from './TripSettings';
+import PollsView from './polls/PollsView';
 
 /**
  * Presents shared trip sections, with archived trips restricted to browsing.
@@ -78,6 +79,7 @@ const Trip = ({ archived = false }: { archived?: boolean }) => {
         )}
         {section === 'logistics' && <LogisticsView readOnly={readOnly} />}
         {section === 'album' && <AlbumView readOnly={readOnly} />}
+        {section === 'polls' && <PollsView readOnly={readOnly} />}
         {section === 'settings' && <TripSettings readOnly={readOnly} />}
       </div>
 

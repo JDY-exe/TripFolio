@@ -27,6 +27,7 @@ describe('trip navigation', () => {
       'itinerary',
       'ledger',
       'logistics',
+      'polls',
       'album',
     ]);
   });
