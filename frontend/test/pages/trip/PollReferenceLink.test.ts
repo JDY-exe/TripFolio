@@ -35,4 +35,23 @@ describe('PollReferenceLink', () => {
       ),
     ).toBe('');
   });
+
+  it('does not render malformed domains or credential-bearing URLs', () => {
+    expect(
+      renderToStaticMarkup(
+        createElement(PollReferenceLink, {
+          option: 'Museum',
+          url: 'example.com',
+        }),
+      ),
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        createElement(PollReferenceLink, {
+          option: 'Museum',
+          url: 'https://user@example.com',
+        }),
+      ),
+    ).toBe('');
+  });
 });

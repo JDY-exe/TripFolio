@@ -80,6 +80,12 @@ test('reference URL helper rejects unsafe protocols and credentials', () => {
     'Enter a valid external http or https URL.');
   assert.equal(normalizePollReferenceUrl('https://user@example.com').error,
     'Enter a valid external http or https URL.');
+  assert.equal(normalizePollReferenceUrl('example.com').error,
+    'Enter a valid external http or https URL.');
+  assert.equal(normalizePollReferenceUrl('https://exa mple.com').error,
+    'Enter a valid external http or https URL.');
+  assert.equal(normalizePollReferenceUrl('https://-example.com').error,
+    'Enter a valid external http or https URL.');
   assert.equal(normalizePollReferenceUrl('https://example.com').url,
     'https://example.com/');
   assert.deepEqual(normalizePollReferenceUrl(''), { url: '' });
