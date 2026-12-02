@@ -1,14 +1,1 @@
-{
-    "root": [
-        "./e2e/auth.cy.ts",
-        "./e2e/itinerary.cy.ts",
-        "./e2e/logistics.cy.ts",
-        "./e2e/my-trips.cy.ts",
-        "./e2e/navigation.cy.ts",
-        "./e2e/profile.cy.ts",
-        "./e2e/trip-visibility.cy.ts",
-        "./support/auth.ts",
-        "./support/ownedTrip.ts"
-    ],
-    "version": "6.0.3"
-}
+{"root":["./e2e/album-map.cy.ts","./e2e/album.cy.ts","./e2e/archived-trip.cy.ts","./e2e/auth.cy.ts","./e2e/edit-concurrency.cy.ts","./e2e/itinerary-map.cy.ts","./e2e/itinerary.cy.ts","./e2e/ledger.cy.ts","./e2e/logistics.cy.ts","./e2e/memory-atlas.cy.ts","./e2e/my-trips.cy.ts","./e2e/navigation.cy.ts","./e2e/profile.cy.ts","./e2e/reservation-events.cy.ts","./e2e/share-highlights.cy.ts","./e2e/trip-reading.cy.ts","./e2e/trip-settings.cy.ts","./e2e/trip-sharing.cy.ts","./e2e/trip-visibility.cy.ts","./support/auth.ts","./support/ownedtrip.ts"],"version":"6.0.3"}
