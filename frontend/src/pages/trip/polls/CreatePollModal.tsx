@@ -13,6 +13,7 @@ import { getPollDraftErrors, type PollDraftErrors } from './pollValidation';
 export interface CreatePollInput {
   question: string;
   options: string[];
+  optionUrls?: string[];
 }
 
 interface CreatePollModalProps {
@@ -35,6 +36,7 @@ const CreatePollModal = ({
 }: CreatePollModalProps) => {
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
+  const [optionUrls, setOptionUrls] = useState(['', '']);
   const [submitted, setSubmitted] = useState(false);
 
   /**
@@ -44,6 +46,7 @@ const CreatePollModal = ({
   const handleClose = () => {
     setQuestion('');
     setOptions(['', '']);
+    setOptionUrls(['', '']);
     setSubmitted(false);
     onClose();
   };
@@ -72,6 +75,21 @@ const CreatePollModal = ({
     setOptions((current) =>
       current.filter((_, optionIndex) => optionIndex !== index),
     );
+    setOptionUrls((current) =>
+      current.filter((_, urlIndex) => urlIndex !== index),
+    );
+  };
+
+  /**
+   * Updates one optional reference link while preserving the other links.
+   * @param index - Index of the option whose link should change.
+   * @param value - Replacement reference URL.
+   * @returns Nothing; updates local draft state.
+   */
+  const updateOptionUrl = (index: number, value: string) => {
+    setOptionUrls((current) =>
+      current.map((url, urlIndex) => (urlIndex === index ? value : url)),
+    );
   };
 
   /**
@@ -93,9 +111,11 @@ const CreatePollModal = ({
     setSubmitted(false);
     setQuestion('');
     setOptions(['', '']);
+    setOptionUrls(['', '']);
     onCreate({
       question: trimmedQuestion,
       options: trimmedOptions,
+      optionUrls: optionUrls.map((url) => url.trim()),
     });
   };
 
@@ -164,7 +184,10 @@ const CreatePollModal = ({
             Options
           </Text>
           {options.map((option, index) => (
-            <div key={index} className="flex items-end gap-2">
+            <div
+              key={index}
+              className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+            >
               <TextField
                 id={`poll-option-${index}`}
                 label={`Option ${index + 1}`}
@@ -175,6 +198,15 @@ const CreatePollModal = ({
                 }
                 onChange={(event) => updateOption(index, event.target.value)}
                 error={submitted ? errors.options[index] : undefined}
+              />
+              <TextField
+                id={`poll-option-url-${index}`}
+                label={`Reference Link for option ${index + 1}`}
+                type="url"
+                value={optionUrls[index]}
+                maxLength={2048}
+                placeholder="https://..."
+                onChange={(event) => updateOptionUrl(index, event.target.value)}
               />
               <IconButton
                 label={`Remove option ${index + 1}`}
@@ -191,7 +223,10 @@ const CreatePollModal = ({
               size="sm"
               leadingIcon={<Plus />}
               disabled={isSubmitting}
-              onClick={() => setOptions((current) => [...current, ''])}
+              onClick={() => {
+                setOptions((current) => [...current, '']);
+                setOptionUrls((current) => [...current, '']);
+              }}
             >
               Add option
             </Button>

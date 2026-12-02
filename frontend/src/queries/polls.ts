@@ -7,6 +7,7 @@ export interface Poll {
   createdBy: string;
   question: string;
   options: string[];
+  optionUrls?: string[];
   status: 'active' | 'closed';
   createdAt: string;
 }
@@ -14,6 +15,7 @@ export interface Poll {
 export interface CreatePollInput {
   question: string;
   options: string[];
+  optionUrls?: string[];
 }
 
 /**
