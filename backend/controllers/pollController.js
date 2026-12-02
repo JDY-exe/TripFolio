@@ -2,13 +2,14 @@ const mongoose = require('mongoose');
 const Poll = require('../models/Poll');
 const Trip = require('../models/trip');
 const { canEditTrip, canReadTrip, getTripRole } = require('../utils/tripAccess');
+const { normalizePollReferenceUrl } = require('../utils/pollReferenceUrl');
 
 const MAX_POLL_OPTIONS = 6;
 
 /**
  * Trims and validates a poll question and answer options.
  * @param {object} body - Untrusted request body.
- * @returns {{question: string, options: string[]} | {error: string}} A valid poll draft or validation error.
+ * @returns {{question: string, options: string[], optionUrls: string[]} | {error: string}} A valid poll draft or validation error.
  */
 const validatePollDraft = (body) => {
   const question =
@@ -41,7 +42,26 @@ const validatePollDraft = (body) => {
     return { error: 'Poll options must be unique.' };
   }
 
-  return { question, options };
+  if (body.optionUrls !== undefined && !Array.isArray(body.optionUrls)) {
+    return { error: 'Reference links must be supplied as an array.' };
+  }
+
+  const suppliedUrls = body.optionUrls ?? [];
+  if (suppliedUrls.length > 0 && suppliedUrls.length !== options.length) {
+    return { error: 'Provide one reference-link field for each poll option.' };
+  }
+
+  const normalizedUrls = options.map((_, index) =>
+    normalizePollReferenceUrl(suppliedUrls[index] ?? ''),
+  );
+  const invalidUrl = normalizedUrls.find((result) => result.error);
+  if (invalidUrl) return { error: invalidUrl.error };
+
+  return {
+    question,
+    options,
+    optionUrls: normalizedUrls.map((result) => result.url ?? ''),
+  };
 };
 
 /**
@@ -104,6 +124,7 @@ const createTripPoll = async (req, res) => {
       createdBy: req.user.id,
       question: draft.question,
       options: draft.options,
+      optionUrls: draft.optionUrls,
     });
     await poll.save();
     return res.status(201).json(poll);
@@ -112,4 +133,64 @@ const createTripPoll = async (req, res) => {
   }
 };
 
-module.exports = { createTripPoll, getTripPolls, validatePollDraft };
+/**
+ * Updates an active poll owned by an editable trip member.
+ * @param {import('express').Request} req - Authenticated request with trip and poll IDs.
+ * @param {import('express').Response} res - Express response.
+ * @returns {Promise<import('express').Response>} The updated poll or an API error.
+ */
+const updateTripPoll = async (req, res) => {
+  try {
+    if (
+      !mongoose.isValidObjectId(req.params.id) ||
+      !mongoose.isValidObjectId(req.params.pollId)
+    ) {
+      return res.status(400).json({ message: 'Invalid trip or poll ID' });
+    }
+
+    const trip = await Trip.findById(req.params.id);
+    if (!trip || !getTripRole(trip, req.user.id)) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+    if (trip.archived) {
+      return res.status(409).json({ message: 'Archived trips are read-only' });
+    }
+    if (!canEditTrip(trip, req.user.id)) {
+      return res.status(403).json({ message: 'Trip is read-only for this member' });
+    }
+
+    const poll = await Poll.findOne({
+      _id: req.params.pollId,
+      tripId: trip._id,
+    });
+    if (!poll) {
+      return res.status(404).json({ message: 'Poll not found' });
+    }
+    if (String(poll.createdBy) !== String(req.user.id)) {
+      return res.status(403).json({ message: 'Only the poll creator can edit this poll' });
+    }
+    if (poll.status !== 'active') {
+      return res.status(409).json({ message: 'Closed polls are read-only' });
+    }
+
+    const draft = validatePollDraft(req.body);
+    if (draft.error) {
+      return res.status(400).json({ message: draft.error });
+    }
+
+    poll.question = draft.question;
+    poll.options = draft.options;
+    poll.optionUrls = draft.optionUrls;
+    await poll.save();
+    return res.status(200).json(poll);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = {
+  createTripPoll,
+  getTripPolls,
+  updateTripPoll,
+  validatePollDraft,
+};

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { getPollDraftErrors } from '../../../src/pages/trip/polls/pollValidation';
+import {
+  getPollDraftErrors,
+  normalizePollReferenceUrl,
+} from '../../../src/pages/trip/polls/pollValidation';
 
 describe('poll draft validation', () => {
   it('requires a question and two non-empty options', () => {
@@ -32,6 +35,26 @@ describe('poll draft validation', () => {
     );
     expect(errors.options[0]).toBe(
       'Keep each option to 120 characters or fewer.',
+    );
+  });
+
+  it('rejects malformed reference links inline', () => {
+    const errors = getPollDraftErrors(
+      'Where should we eat?',
+      ['Cafe', 'Restaurant'],
+      ['example.com', ''],
+    );
+    expect(errors.optionUrls[0]).toBe(
+      'Enter a valid external http or https URL.',
+    );
+  });
+
+  it('canonicalizes valid external links', () => {
+    expect(normalizePollReferenceUrl(' https://www.yelp.com/search ')).toEqual({
+      url: 'https://www.yelp.com/search',
+    });
+    expect(normalizePollReferenceUrl('javascript:alert(1)').error).toBe(
+      'Enter a valid external http or https URL.',
     );
   });
 });

@@ -8,11 +8,16 @@ import {
   TextArea,
   TextField,
 } from '../../../components/common';
-import { getPollDraftErrors, type PollDraftErrors } from './pollValidation';
+import {
+  getPollDraftErrors,
+  normalizePollReferenceUrl,
+  type PollDraftErrors,
+} from './pollValidation';
 
 export interface CreatePollInput {
   question: string;
   options: string[];
+  optionUrls?: string[];
 }
 
 interface CreatePollModalProps {
@@ -20,6 +25,7 @@ interface CreatePollModalProps {
   onClose: () => void;
   onCreate: (poll: CreatePollInput) => void;
   isSubmitting?: boolean;
+  initialPoll?: CreatePollInput | null;
 }
 
 /**
@@ -32,9 +38,13 @@ const CreatePollModal = ({
   onClose,
   onCreate,
   isSubmitting = false,
+  initialPoll = null,
 }: CreatePollModalProps) => {
-  const [question, setQuestion] = useState('');
-  const [options, setOptions] = useState(['', '']);
+  const [question, setQuestion] = useState(initialPoll?.question ?? '');
+  const [options, setOptions] = useState(initialPoll?.options ?? ['', '']);
+  const [optionUrls, setOptionUrls] = useState(
+    initialPoll?.optionUrls ?? ['', ''],
+  );
   const [submitted, setSubmitted] = useState(false);
 
   /**
@@ -44,6 +54,7 @@ const CreatePollModal = ({
   const handleClose = () => {
     setQuestion('');
     setOptions(['', '']);
+    setOptionUrls(['', '']);
     setSubmitted(false);
     onClose();
   };
@@ -72,6 +83,22 @@ const CreatePollModal = ({
     setOptions((current) =>
       current.filter((_, optionIndex) => optionIndex !== index),
     );
+    setOptionUrls((current) =>
+      current.filter((_, urlIndex) => urlIndex !== index),
+    );
+  };
+
+  /**
+   * Updates one optional reference link while preserving the other links.
+   * @param index - Index of the option whose link should change.
+   * @param value - Replacement reference URL.
+   * @returns Nothing; updates local draft state.
+   */
+  const updateOptionUrl = (index: number, value: string) => {
+    setSubmitted(true);
+    setOptionUrls((current) =>
+      current.map((url, urlIndex) => (urlIndex === index ? value : url)),
+    );
   };
 
   /**
@@ -82,20 +109,25 @@ const CreatePollModal = ({
     setSubmitted(true);
     const trimmedQuestion = question.trim();
     const trimmedOptions = options.map((option) => option.trim());
-    const errors = getPollDraftErrors(question, options);
+    const errors = getPollDraftErrors(question, options, optionUrls);
     if (
       errors.question ||
       errors.form ||
-      errors.options.some((optionError) => Boolean(optionError))
+      errors.options.some((optionError) => Boolean(optionError)) ||
+      errors.optionUrls.some((optionUrlError) => Boolean(optionUrlError))
     )
       return;
 
     setSubmitted(false);
     setQuestion('');
     setOptions(['', '']);
+    setOptionUrls(['', '']);
     onCreate({
       question: trimmedQuestion,
       options: trimmedOptions,
+      optionUrls: optionUrls.map(
+        (url) => normalizePollReferenceUrl(url).url ?? '',
+      ),
     });
   };
 
@@ -103,19 +135,27 @@ const CreatePollModal = ({
     submitted ||
     question.length > 0 ||
     options.some((option) => option.length > 0)
-      ? getPollDraftErrors(question, options)
-      : { options: options.map(() => undefined) };
+      ? getPollDraftErrors(question, options, optionUrls)
+      : {
+          options: options.map(() => undefined),
+          optionUrls: optionUrls.map(() => undefined),
+        };
   const hasErrors =
     Boolean(errors.question) ||
     Boolean(errors.form) ||
-    errors.options.some((optionError) => Boolean(optionError));
+    errors.options.some((optionError) => Boolean(optionError)) ||
+    errors.optionUrls.some((optionUrlError) => Boolean(optionUrlError));
   const publishDisabled = isSubmitting || hasErrors;
 
   return (
     <Modal
       open={open}
-      title="Create poll"
-      description="Ask trip members to choose between itinerary options."
+      title={initialPoll ? 'Edit poll' : 'Create poll'}
+      description={
+        initialPoll
+          ? 'Update the choices and reference links for this poll.'
+          : 'Ask trip members to choose between itinerary options.'
+      }
       onClose={handleClose}
       dismissDisabled={isSubmitting}
       panelClassName="max-w-lg"
@@ -129,7 +169,13 @@ const CreatePollModal = ({
             Cancel
           </Button>
           <Button disabled={publishDisabled} onClick={handleCreate}>
-            {isSubmitting ? 'Creating...' : 'Create poll'}
+            {isSubmitting
+              ? initialPoll
+                ? 'Saving...'
+                : 'Creating...'
+              : initialPoll
+                ? 'Save changes'
+                : 'Create poll'}
           </Button>
         </>
       )}
@@ -164,7 +210,10 @@ const CreatePollModal = ({
             Options
           </Text>
           {options.map((option, index) => (
-            <div key={index} className="flex items-end gap-2">
+            <div
+              key={index}
+              className="grid items-end gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+            >
               <TextField
                 id={`poll-option-${index}`}
                 label={`Option ${index + 1}`}
@@ -175,6 +224,16 @@ const CreatePollModal = ({
                 }
                 onChange={(event) => updateOption(index, event.target.value)}
                 error={submitted ? errors.options[index] : undefined}
+              />
+              <TextField
+                id={`poll-option-url-${index}`}
+                label={`Reference Link for option ${index + 1}`}
+                type="url"
+                value={optionUrls[index]}
+                maxLength={2048}
+                placeholder="https://..."
+                onChange={(event) => updateOptionUrl(index, event.target.value)}
+                error={submitted ? errors.optionUrls[index] : undefined}
               />
               <IconButton
                 label={`Remove option ${index + 1}`}
@@ -191,7 +250,10 @@ const CreatePollModal = ({
               size="sm"
               leadingIcon={<Plus />}
               disabled={isSubmitting}
-              onClick={() => setOptions((current) => [...current, ''])}
+              onClick={() => {
+                setOptions((current) => [...current, '']);
+                setOptionUrls((current) => [...current, '']);
+              }}
             >
               Add option
             </Button>
