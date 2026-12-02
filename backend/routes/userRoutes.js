@@ -150,15 +150,19 @@ router.post("/login", async (req, res) => {
 
 router.get("/me", authenticateToken, async (req, res) => {
     try {
-        const user = await User.findById(req.user.id);
+        const user = await User.findById(req.user.id).select("+isAdmin");
 
         if (!user) {
             return res.status(401).json({
                 message: "Authenticated user no longer exists"
             });
         }
+        const userData = serializeUser(user);
+        if (user.isAdmin) {
+            userData.isAdmin = true;
+        }
 
-        return res.status(200).json({ user: serializeUser(user) });
+        return res.status(200).json({ user: userData });
     } catch (error) {
         console.error(error);
         return res.status(500).json({
