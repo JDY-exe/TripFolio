@@ -8,6 +8,7 @@ import {
   TextArea,
   TextField,
 } from '../../../components/common';
+import { getPollDraftErrors, type PollDraftErrors } from './pollValidation';
 
 export interface CreatePollInput {
   question: string;
@@ -34,7 +35,7 @@ const CreatePollModal = ({
 }: CreatePollModalProps) => {
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
-  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
 
   /**
    * Resets the draft and closes the modal.
@@ -43,7 +44,7 @@ const CreatePollModal = ({
   const handleClose = () => {
     setQuestion('');
     setOptions(['', '']);
-    setError('');
+    setSubmitted(false);
     onClose();
   };
 
@@ -78,26 +79,18 @@ const CreatePollModal = ({
    * @returns Nothing; reports validation errors or invokes the create callback.
    */
   const handleCreate = () => {
+    setSubmitted(true);
     const trimmedQuestion = question.trim();
     const trimmedOptions = options.map((option) => option.trim());
-
-    if (!trimmedQuestion) {
-      setError('Add a poll question.');
-      return;
-    }
-    if (trimmedOptions.some((option) => !option)) {
-      setError('Add text for every option.');
-      return;
-    }
+    const errors = getPollDraftErrors(question, options);
     if (
-      new Set(trimmedOptions.map((option) => option.toLowerCase())).size !==
-      trimmedOptions.length
-    ) {
-      setError('Poll options must be unique.');
+      errors.question ||
+      errors.form ||
+      errors.options.some((optionError) => Boolean(optionError))
+    )
       return;
-    }
 
-    setError('');
+    setSubmitted(false);
     setQuestion('');
     setOptions(['', '']);
     onCreate({
@@ -105,6 +98,18 @@ const CreatePollModal = ({
       options: trimmedOptions,
     });
   };
+
+  const errors: PollDraftErrors =
+    submitted ||
+    question.length > 0 ||
+    options.some((option) => option.length > 0)
+      ? getPollDraftErrors(question, options)
+      : { options: options.map(() => undefined) };
+  const hasErrors =
+    Boolean(errors.question) ||
+    Boolean(errors.form) ||
+    errors.options.some((optionError) => Boolean(optionError));
+  const publishDisabled = isSubmitting || hasErrors;
 
   return (
     <Modal
@@ -123,7 +128,7 @@ const CreatePollModal = ({
           >
             Cancel
           </Button>
-          <Button disabled={isSubmitting} onClick={handleCreate}>
+          <Button disabled={publishDisabled} onClick={handleCreate}>
             {isSubmitting ? 'Creating...' : 'Create poll'}
           </Button>
         </>
@@ -145,7 +150,13 @@ const CreatePollModal = ({
             maxLength={160}
             placeholder="Which activity should we choose?"
             onChange={(event) => setQuestion(event.target.value)}
+            aria-invalid={submitted && errors.question ? true : undefined}
           />
+          {submitted && errors.question && (
+            <Text role="alert" variant="caption" color="error">
+              {errors.question}
+            </Text>
+          )}
         </div>
 
         <div className="space-y-3">
@@ -163,6 +174,7 @@ const CreatePollModal = ({
                   index === 0 ? 'Morning activity' : 'Afternoon activity'
                 }
                 onChange={(event) => updateOption(index, event.target.value)}
+                error={submitted ? errors.options[index] : undefined}
               />
               <IconButton
                 label={`Remove option ${index + 1}`}
@@ -186,9 +198,9 @@ const CreatePollModal = ({
           )}
         </div>
 
-        {error && (
+        {errors.form && submitted && (
           <Text role="alert" variant="caption" color="error">
-            {error}
+            {errors.form}
           </Text>
         )}
       </div>
