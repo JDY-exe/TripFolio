@@ -66,6 +66,7 @@ router.patch('/:id/invites/reject', rejectTripInvitation);
 router.patch('/:id/members/:userId/role', updateTripMemberRole);
 router.get('/:id/polls', pollController.getTripPolls);
 router.post('/:id/polls', pollController.createTripPoll);
+router.patch('/:id/polls/:pollId', pollController.updateTripPoll);
 router.get('/:id', getTrip);
 router.patch('/:id/visibility', updateTripVisibility);
 router.patch('/:id/profile_picture', parseTripPicture, updateTripProfilePicture);

@@ -5,19 +5,38 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   pollsQueryKey,
   useCreatePoll,
+  useUpdatePoll,
   type Poll,
 } from '../../src/queries/polls';
-import { postToApi } from '../../src/utils/api';
+import { patchToApi, postToApi } from '../../src/utils/api';
 
 vi.mock('../../src/utils/api', () => ({
   getFromApi: vi.fn(),
   postToApi: vi.fn(),
+  patchToApi: vi.fn(),
 }));
 
 const captureCreatePoll = (client: QueryClient) => {
   let mutation: ReturnType<typeof useCreatePoll>;
   const Probe = () => {
     mutation = useCreatePoll('trip-1');
+    return null;
+  };
+  renderToString(
+    createElement(QueryClientProvider, { client }, createElement(Probe)),
+  );
+  return mutation!;
+};
+
+/**
+ * Captures the real poll update mutation under an isolated query provider.
+ * @param client - Query client scoped to the test.
+ * @returns The captured update mutation.
+ */
+const captureUpdatePoll = (client: QueryClient) => {
+  let mutation: ReturnType<typeof useUpdatePoll>;
+  const Probe = () => {
+    mutation = useUpdatePoll('trip-1');
     return null;
   };
   renderToString(
@@ -95,6 +114,53 @@ describe('poll creation mutation', () => {
       ).rejects.toThrow('Create failed');
       expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([existing]);
       expect(invalidate).not.toHaveBeenCalled();
+    } finally {
+      client.clear();
+    }
+  });
+});
+
+describe('poll update mutation', () => {
+  it('replaces the matching poll and refreshes the feed', async () => {
+    const client = new QueryClient();
+    const existing: Poll = {
+      _id: 'poll-existing',
+      tripId: 'trip-1',
+      createdBy: 'owner-1',
+      question: 'Which day?',
+      options: ['Friday', 'Saturday'],
+      optionUrls: ['', ''],
+      status: 'active',
+      createdAt: '2026-11-30T12:00:00.000Z',
+    };
+    const updated: Poll = {
+      ...existing,
+      question: 'Which activity?',
+      options: ['Museum', 'Gallery'],
+      optionUrls: ['https://example.com/museum', ''],
+    };
+    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
+    vi.mocked(patchToApi).mockResolvedValue(updated);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    try {
+      const draft = {
+        question: updated.question,
+        options: updated.options,
+        optionUrls: updated.optionUrls,
+      };
+      await captureUpdatePoll(client).mutateAsync({
+        pollId: existing._id,
+        input: draft,
+      });
+      expect(patchToApi).toHaveBeenCalledWith(
+        '/trip/trip-1/polls/poll-existing',
+        draft,
+      );
+      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([updated]);
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: pollsQueryKey('trip-1'),
+      });
     } finally {
       client.clear();
     }

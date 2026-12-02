@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import {
   Button,
   LoadingIndicator,
@@ -8,10 +8,13 @@ import {
   displayAlert,
 } from '../../../components/common';
 import ErrorDisplay from '../../../components/common/ErrorDisplay/ErrorDisplay';
+import { useAuth } from '../../../contexts/AuthContext';
 import {
   useCreatePoll,
   usePolls,
+  useUpdatePoll,
   type CreatePollInput,
+  type Poll,
 } from '../../../queries/polls';
 import { getApiErrorMessage } from '../../../utils/api';
 import CreatePollModal from './CreatePollModal';
@@ -24,9 +27,12 @@ import PollReferenceLink from './PollReferenceLink';
  */
 const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [pollToEdit, setPollToEdit] = useState<Poll | null>(null);
   const { data: polls = [], isPending, isError, refetch } = usePolls(id);
   const createPoll = useCreatePoll(id ?? '');
+  const updatePoll = useUpdatePoll(id ?? '');
 
   /**
    * Creates a poll and closes the modal after the API confirms it.
@@ -42,6 +48,25 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
     } catch (error) {
       displayAlert({
         message: getApiErrorMessage(error, 'Could not publish the poll.'),
+        tone: 'error',
+      });
+    }
+  };
+
+  /**
+   * Saves changes to an existing active poll.
+   * @param draft - Validated question, options, and reference links.
+   * @returns A promise that settles after saving or an API error.
+   */
+  const handleEdit = async (draft: CreatePollInput) => {
+    if (!id || !pollToEdit) return;
+    try {
+      await updatePoll.mutateAsync({ pollId: pollToEdit._id, input: draft });
+      setPollToEdit(null);
+      displayAlert({ message: 'Poll updated.', tone: 'success' });
+    } catch (error) {
+      displayAlert({
+        message: getApiErrorMessage(error, 'Could not update the poll.'),
         tone: 'error',
       });
     }
@@ -118,9 +143,23 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
                 data-cy="poll-card"
                 className="rounded-panel bg-surface-container-low p-5"
               >
-                <Text as="h3" variant="title">
-                  {poll.question}
-                </Text>
+                <div className="flex items-start justify-between gap-3">
+                  <Text as="h3" variant="title">
+                    {poll.question}
+                  </Text>
+                  {readOnly === false &&
+                    String(poll.createdBy) === user?.id && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        leadingIcon={<Pencil aria-hidden size={16} />}
+                        onClick={() => setPollToEdit(poll)}
+                        data-cy={`edit-poll-${poll._id}`}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                </div>
                 <ul className="mt-4 grid gap-2">
                   {poll.options.map((option, index) => (
                     <li
@@ -145,10 +184,27 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
       {readOnly === false && (
         <CreatePollModal
+          key="create-poll"
           open={createModalOpen}
           onClose={() => setCreateModalOpen(false)}
           onCreate={handleCreate}
           isSubmitting={createPoll.isPending}
+        />
+      )}
+      {readOnly === false && pollToEdit && (
+        <CreatePollModal
+          key={`edit-poll-${pollToEdit._id}`}
+          open
+          initialPoll={{
+            question: pollToEdit.question,
+            options: pollToEdit.options,
+            optionUrls: pollToEdit.options.map(
+              (_, index) => pollToEdit.optionUrls?.[index] ?? '',
+            ),
+          }}
+          onClose={() => setPollToEdit(null)}
+          onCreate={handleEdit}
+          isSubmitting={updatePoll.isPending}
         />
       )}
     </>

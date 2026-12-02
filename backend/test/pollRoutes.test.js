@@ -16,6 +16,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   const original = {
     tripFindById: Trip.findById,
     pollFind: Poll.find,
+    pollFindOne: Poll.findOne,
     pollSave: Poll.prototype.save,
   };
   const ids = Object.fromEntries(
@@ -56,11 +57,21 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
           .sort((a, b) => b.createdAt - a.createdAt),
     };
   };
+  Poll.findOne = async (filter) =>
+    polls.find(
+      (poll) =>
+        String(poll._id) === String(filter._id) &&
+        String(poll.tripId) === String(filter.tripId),
+    ) ?? null;
   Poll.prototype.save = async function savePoll() {
     await this.validate();
     this.createdAt = new Date();
     this.updatedAt = this.createdAt;
-    polls.push(this);
+    const existingIndex = polls.findIndex(
+      (poll) => String(poll._id) === String(this._id),
+    );
+    if (existingIndex >= 0) polls[existingIndex] = this;
+    else polls.push(this);
     return this;
   };
 
@@ -71,9 +82,9 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  const request = async (path, userId, body) => {
+  const request = async (path, userId, body, method = 'POST') => {
     const response = await fetch(`${baseUrl}${path}`, {
-      method: 'POST',
+      method,
       headers: {
         Authorization: `Bearer ${jwt.sign({ id: userId }, process.env.JWT_SECRET)}`,
         'Content-Type': 'application/json',
@@ -88,6 +99,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     await new Promise((resolve) => server.close(resolve));
     Trip.findById = original.tripFindById;
     Poll.find = original.pollFind;
+    Poll.findOne = original.pollFindOne;
     Poll.prototype.save = original.pollSave;
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
@@ -106,7 +118,33 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     'https://www.tripadvisor.com/',
     '',
   ]);
+
+  const updated = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}`,
+    ids.editor,
+    {
+      question: 'Updated activity?',
+      options: ['Museum', 'Gallery'],
+      optionUrls: ['https://example.com/museum', ''],
+    },
+    'PATCH',
+  );
+  assert.equal(updated.response.status, 200);
+  assert.equal(updated.data.question, 'Updated activity?');
+  assert.deepEqual(updated.data.options, ['Museum', 'Gallery']);
   assert.equal(polls.length, 1);
+
+  const deniedCreatorUpdate = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}`,
+    ids.owner,
+    {
+      question: 'Owner cannot edit?',
+      options: ['A', 'B'],
+      optionUrls: ['', ''],
+    },
+    'PATCH',
+  );
+  assert.equal(deniedCreatorUpdate.response.status, 403);
 
   const list = await fetch(
     `http://127.0.0.1:${server.address().port}/trip/${ids.trip}/polls`,

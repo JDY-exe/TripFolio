@@ -133,4 +133,64 @@ const createTripPoll = async (req, res) => {
   }
 };
 
-module.exports = { createTripPoll, getTripPolls, validatePollDraft };
+/**
+ * Updates an active poll owned by an editable trip member.
+ * @param {import('express').Request} req - Authenticated request with trip and poll IDs.
+ * @param {import('express').Response} res - Express response.
+ * @returns {Promise<import('express').Response>} The updated poll or an API error.
+ */
+const updateTripPoll = async (req, res) => {
+  try {
+    if (
+      !mongoose.isValidObjectId(req.params.id) ||
+      !mongoose.isValidObjectId(req.params.pollId)
+    ) {
+      return res.status(400).json({ message: 'Invalid trip or poll ID' });
+    }
+
+    const trip = await Trip.findById(req.params.id);
+    if (!trip || !getTripRole(trip, req.user.id)) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+    if (trip.archived) {
+      return res.status(409).json({ message: 'Archived trips are read-only' });
+    }
+    if (!canEditTrip(trip, req.user.id)) {
+      return res.status(403).json({ message: 'Trip is read-only for this member' });
+    }
+
+    const poll = await Poll.findOne({
+      _id: req.params.pollId,
+      tripId: trip._id,
+    });
+    if (!poll) {
+      return res.status(404).json({ message: 'Poll not found' });
+    }
+    if (String(poll.createdBy) !== String(req.user.id)) {
+      return res.status(403).json({ message: 'Only the poll creator can edit this poll' });
+    }
+    if (poll.status !== 'active') {
+      return res.status(409).json({ message: 'Closed polls are read-only' });
+    }
+
+    const draft = validatePollDraft(req.body);
+    if (draft.error) {
+      return res.status(400).json({ message: draft.error });
+    }
+
+    poll.question = draft.question;
+    poll.options = draft.options;
+    poll.optionUrls = draft.optionUrls;
+    await poll.save();
+    return res.status(200).json(poll);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = {
+  createTripPoll,
+  getTripPolls,
+  updateTripPoll,
+  validatePollDraft,
+};

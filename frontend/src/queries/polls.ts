@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getFromApi, postToApi } from '../utils/api';
+import { getFromApi, patchToApi, postToApi } from '../utils/api';
 
 export interface Poll {
   _id: string;
@@ -58,6 +58,35 @@ export const useCreatePoll = (tripId: string) => {
         poll,
         ...(current ?? []).filter((item) => item._id !== poll._id),
       ]);
+      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
+    },
+    retry: 0,
+  });
+};
+
+/**
+ * Updates an active poll and synchronizes the cached poll feed.
+ * @param tripId - Trip containing the poll.
+ * @returns A mutation accepting a poll identifier and validated draft.
+ */
+export const useUpdatePoll = (tripId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      pollId,
+      input,
+    }: {
+      pollId: string;
+      input: CreatePollInput;
+    }) =>
+      patchToApi<Poll, CreatePollInput>(
+        `/trip/${tripId}/polls/${pollId}`,
+        input,
+      ),
+    onSuccess: async (poll) => {
+      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
+        (current ?? []).map((item) => (item._id === poll._id ? poll : item)),
+      );
       await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
     },
     retry: 0,

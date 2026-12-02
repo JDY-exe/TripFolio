@@ -25,6 +25,7 @@ interface CreatePollModalProps {
   onClose: () => void;
   onCreate: (poll: CreatePollInput) => void;
   isSubmitting?: boolean;
+  initialPoll?: CreatePollInput | null;
 }
 
 /**
@@ -37,10 +38,13 @@ const CreatePollModal = ({
   onClose,
   onCreate,
   isSubmitting = false,
+  initialPoll = null,
 }: CreatePollModalProps) => {
-  const [question, setQuestion] = useState('');
-  const [options, setOptions] = useState(['', '']);
-  const [optionUrls, setOptionUrls] = useState(['', '']);
+  const [question, setQuestion] = useState(initialPoll?.question ?? '');
+  const [options, setOptions] = useState(initialPoll?.options ?? ['', '']);
+  const [optionUrls, setOptionUrls] = useState(
+    initialPoll?.optionUrls ?? ['', ''],
+  );
   const [submitted, setSubmitted] = useState(false);
 
   /**
@@ -146,8 +150,12 @@ const CreatePollModal = ({
   return (
     <Modal
       open={open}
-      title="Create poll"
-      description="Ask trip members to choose between itinerary options."
+      title={initialPoll ? 'Edit poll' : 'Create poll'}
+      description={
+        initialPoll
+          ? 'Update the choices and reference links for this poll.'
+          : 'Ask trip members to choose between itinerary options.'
+      }
       onClose={handleClose}
       dismissDisabled={isSubmitting}
       panelClassName="max-w-lg"
@@ -161,7 +169,13 @@ const CreatePollModal = ({
             Cancel
           </Button>
           <Button disabled={publishDisabled} onClick={handleCreate}>
-            {isSubmitting ? 'Creating...' : 'Create poll'}
+            {isSubmitting
+              ? initialPoll
+                ? 'Saving...'
+                : 'Creating...'
+              : initialPoll
+                ? 'Save changes'
+                : 'Create poll'}
           </Button>
         </>
       )}
