@@ -122,6 +122,18 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   });
   assert.equal(duplicate.response.status, 400);
 
+  const oneOption = await request(`/trip/${ids.trip}/polls`, ids.owner, {
+    question: 'Question?',
+    options: ['Only option'],
+  });
+  assert.equal(oneOption.response.status, 400);
+
+  const tooManyOptions = await request(`/trip/${ids.trip}/polls`, ids.owner, {
+    question: 'Question?',
+    options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+  });
+  assert.equal(tooManyOptions.response.status, 400);
+
   const deniedViewer = await request(`/trip/${ids.trip}/polls`, ids.viewer, {
     question: 'Question?',
     options: ['A', 'B'],

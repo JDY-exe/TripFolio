@@ -65,4 +65,33 @@ describe('poll creation mutation', () => {
       client.clear();
     }
   });
+
+  it('retains the existing cache and does not invalidate after a failure', async () => {
+    const client = new QueryClient();
+    const existing: Poll = {
+      _id: 'poll-existing',
+      tripId: 'trip-1',
+      createdBy: 'owner-1',
+      question: 'Which day?',
+      options: ['Friday', 'Saturday'],
+      status: 'active',
+      createdAt: '2026-11-30T12:00:00.000Z',
+    };
+    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
+    vi.mocked(postToApi).mockRejectedValue(new Error('Create failed'));
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    try {
+      await expect(
+        captureCreatePoll(client).mutateAsync({
+          question: 'Which activity?',
+          options: ['Museum', 'Hike'],
+        }),
+      ).rejects.toThrow('Create failed');
+      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([existing]);
+      expect(invalidate).not.toHaveBeenCalled();
+    } finally {
+      client.clear();
+    }
+  });
 });
