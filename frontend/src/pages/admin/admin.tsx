@@ -1,53 +1,75 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router";
-import { getFromApi } from "../../utils/api";
 
-interface AdminStatusResponse {
-  isAdmin: boolean;
-}
+import { useState } from "react";
 
-const Admin = () => {
-  const navigate = useNavigate();
+import ElevateUserModal from "./components/ElevateUserModal";
+import DeleteUserModal from "./components/DeleteUserModal";
 
-  const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+type ModalType = "elevate" | "delete" | null;
 
-  useEffect(() => {
-    const checkAdmin = async () => {
-      try {
-        const response = await getFromApi<AdminStatusResponse>(
-          "/admin/status"
-        );
-
-        if (response.isAdmin) {
-          setIsAdmin(true);
-        } else {
-          navigate("/my-trips", { replace: true });
-        }
-      } catch {
-        navigate("/my-trips", { replace: true });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkAdmin();
-  }, [navigate]);
-
-  if (loading) {
-    return <div>Loading...</div>;
-  }
-
-  if (!isAdmin) {
-    return null;
-  }
+export default function Admin() {
+  const [activeModal, setActiveModal] = useState<ModalType>(null);
 
   return (
-    <div>
-      <h1>Admin Dashboard</h1>
-      <p>Welcome to the administration page.</p>
+    <div className="min-h-screen bg-surface text-on-surface p-6 md:p-10">
+      <div className="mx-auto max-w-5xl">
+        <h1 className="text-3xl font-semibold mb-2">
+          Admin Dashboard
+        </h1>
+
+        <p className="text-on-surface-variant mb-8">
+          Manage TripFolio user accounts and administrative privileges.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <section className="rounded-panel border border-outline-variant bg-surface-container p-6">
+            <h2 className="text-title mb-2">
+              Elevate User
+            </h2>
+
+            <p className="text-on-surface-variant mb-5">
+              Grant an existing user administrative privileges.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setActiveModal("elevate")}
+              className="rounded-full bg-primary px-5 py-3 font-medium text-on-primary hover:opacity-90 transition"
+            >
+              Elevate User
+            </button>
+          </section>
+
+          <section className="rounded-panel border border-outline-variant bg-surface-container p-6">
+            <h2 className="text-title mb-2">
+              Delete User
+            </h2>
+
+            <p className="text-on-surface-variant mb-5">
+              Permanently delete a user and all trips they own.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setActiveModal("delete")}
+              className="rounded-full bg-error px-5 py-3 font-medium text-on-error hover:opacity-90 transition"
+            >
+              Delete User
+            </button>
+          </section>
+        </div>
+      </div>
+
+      {activeModal === "elevate" && (
+        <ElevateUserModal
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+
+      {activeModal === "delete" && (
+        <DeleteUserModal
+          onClose={() => setActiveModal(null)}
+        />
+      )}
     </div>
   );
-};
-
-export default Admin;
+}
