@@ -9,6 +9,7 @@ import ErrorDisplay from '../../components/common/ErrorDisplay/ErrorDisplay';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePublicItineraryFeed } from '../../queries/itineraries';
 import ItineraryFeedCard from './ItineraryFeedCard';
+import { getFromApi } from '../../utils/api';
 
 /** Displays a paginated, vertically scrollable feed of public itineraries.
  * @returns The Social page with loading, retry, empty, and pagination states.
@@ -32,6 +33,29 @@ const SocialFeed = () => {
   const handleLocationSearch = () => {
     setLocationFilter(locationInput.trim());
   };
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const checkAdminStatus = async () => {
+      try {
+        const result = await getFromApi<{ isAdmin: boolean }>('/admin/status');
+        if (active) {
+          setIsAdmin(result.isAdmin);
+        }
+      } catch (error) {
+        console.error('Failed to check admin status:', error);
+        if (active) setIsAdmin(false);
+      }
+    };
+    if (user?.id) {
+      void checkAdminStatus();
+    } else {
+      setIsAdmin(false);
+    }
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const handleCloseSearch = () => {
     setIsSearchOpen(false);
@@ -180,7 +204,7 @@ const SocialFeed = () => {
       {!isPending && !isError && items.length > 0 && (
         <div className="flex flex-col gap-6">
           {items.map((item) => (
-            <ItineraryFeedCard key={item.tripId} item={item} />
+            <ItineraryFeedCard key={item.tripId} item={item} isAdmin={isAdmin}/>
           ))}
           <div
             ref={sentinelRef}

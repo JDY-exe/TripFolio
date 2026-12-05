@@ -279,8 +279,106 @@ const deleteUser = async (req, res) => {
   }
 };
 
+const makeTripPrivate = async (req, res) => {
+  try {
+    const { tripId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(tripId)) {
+      return res.status(400).json({
+        message: "Invalid trip ID"
+      });
+    }
+
+    const trip = await Trip.findById(tripId);
+
+    if (!trip) {
+      return res.status(404).json({
+        message: "Trip not found"
+      });
+    }
+
+    if (!trip.isPublic) {
+      return res.status(400).json({
+        message: "Trip is already private"
+      });
+    }
+
+    trip.isPublic = false;
+    await trip.save();
+
+    return res.status(200).json({
+      message: "Trip successfully made private",
+      trip: {
+        _id: trip._id,
+        name: trip.name,
+        isPublic: trip.isPublic
+      }
+    });
+
+  } catch (error) {
+    console.error("Error making trip private:", error);
+
+    return res.status(500).json({
+      message: "Error making trip private",
+      error: error.message
+    });
+  }
+};
+
+const getUserPublicTrips = async (req, res) => {
+  try {
+    const username = decodeURIComponent(
+      req.params.username || ""
+    ).trim();
+
+    if (!username) {
+      return res.status(400).json({
+        message: "Username is required"
+      });
+    }
+
+    const user = await User.findOne({ username })
+      .select("_id username");
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found"
+      });
+    }
+
+    const trips = await Trip.find({
+      ownerId: user._id,
+      isPublic: true
+    })
+      .select("_id name location startDate endDate")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.status(200).json({
+      username: user.username,
+      trips: trips.map((trip) => ({
+        tripId: String(trip._id),
+        name: trip.name,
+        location: trip.location,
+        startDate: trip.startDate,
+        endDate: trip.endDate
+      }))
+    });
+
+  } catch (error) {
+    console.error("Error retrieving user's public trips:", error);
+
+    return res.status(500).json({
+      message: "Error retrieving public trips",
+      error: error.message
+    });
+  }
+};
+
 module.exports = {
   getAdminStatus,
   elevateUser,
-  deleteUser
+  deleteUser,
+  makeTripPrivate,
+  getUserPublicTrips
 };

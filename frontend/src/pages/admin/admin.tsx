@@ -1,10 +1,12 @@
 
 import { useState } from "react";
+import { ShieldOff } from 'lucide-react';
 
 import ElevateUserModal from "./components/ElevateUserModal";
 import DeleteUserModal from "./components/DeleteUserModal";
+import UserPublicTripsModal from "./components/UserPublicTripsModal";
 
-type ModalType = "elevate" | "delete" | null;
+type ModalType = "elevate" | "delete" | 'public-trips' | null;
 
 export default function Admin() {
   const [activeModal, setActiveModal] = useState<ModalType>(null);
@@ -56,6 +58,24 @@ export default function Admin() {
               Delete User
             </button>
           </section>
+          <section className="rounded-panel border border-outline-variant bg-surface-container p-6">
+            <h2 className="text-title mb-2">
+              Hide Trip
+            </h2>
+
+            <p className="text-on-surface-variant mb-5">
+              Search for a user and hide a trip of theirs
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setActiveModal('public-trips')}
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 font-medium text-on-primary hover:opacity-90 transition"
+            >
+              <ShieldOff size={18} />
+              Manage Public Trips
+            </button>
+          </section>
         </div>
       </div>
 
@@ -67,6 +87,11 @@ export default function Admin() {
 
       {activeModal === "delete" && (
         <DeleteUserModal
+          onClose={() => setActiveModal(null)}
+        />
+      )}
+      {activeModal === "public-trips" && (
+        <UserPublicTripsModal
           onClose={() => setActiveModal(null)}
         />
       )}
