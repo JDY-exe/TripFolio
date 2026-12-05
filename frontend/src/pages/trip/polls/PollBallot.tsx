@@ -2,15 +2,21 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { Button, Text, displayAlert } from '../../../components/common';
 import { useAuth } from '../../../contexts/AuthContext';
-import { useSubmitPollVote, type Poll } from '../../../queries/polls';
+import {
+  useClosePoll,
+  useSubmitPollVote,
+  type Poll,
+} from '../../../queries/polls';
 import { getApiErrorMessage } from '../../../utils/api';
 import PollReferenceLink from './PollReferenceLink';
+import { getPollWinnerIndexes } from './pollValidation';
 
 interface PollBallotProps {
   poll: Poll;
   tripId: string;
   readOnly: boolean;
   canEdit: boolean;
+  canClose: boolean;
   onEdit: () => void;
 }
 
@@ -24,10 +30,12 @@ const PollBallot = ({
   tripId,
   readOnly,
   canEdit,
+  canClose,
   onEdit,
 }: PollBallotProps) => {
   const { user } = useAuth();
   const submitVote = useSubmitPollVote(tripId, user?.id);
+  const closePoll = useClosePoll(tripId);
   const existingVote = poll.votes?.find(
     (vote) => String(vote.userId) === user?.id,
   )?.optionIndex;
@@ -41,6 +49,15 @@ const PollBallot = ({
       poll.votes?.filter((vote) => vote.optionIndex === index).length ?? 0,
   );
   const totalVotes = voteCounts.reduce((total, count) => total + count, 0);
+  const isClosed = poll.status === 'closed';
+  const isExpired =
+    poll.expiresAt !== undefined &&
+    poll.expiresAt !== null &&
+    new Date(poll.expiresAt).getTime() <= Date.now();
+  const votingDisabled = isClosed || isExpired;
+  const winnerIndexes = isClosed
+    ? getPollWinnerIndexes(poll.options, poll.votes)
+    : [];
 
   /**
    * Submits the selected option or changes the user's existing ballot.
@@ -69,7 +86,7 @@ const PollBallot = ({
 
   return (
     <div className="mt-4">
-      {showBallot && readOnly === false && (
+      {showBallot && readOnly === false && votingDisabled === false && (
         <fieldset className="grid gap-2">
           <legend className="sr-only">Poll options</legend>
           {poll.options.map((option, index) => (
@@ -105,8 +122,18 @@ const PollBallot = ({
         </fieldset>
       )}
 
-      {(showBallot === false || readOnly) && (
+      {(showBallot === false || readOnly || votingDisabled) && (
         <div className="grid gap-3" aria-label="Poll results">
+          {isClosed && (
+            <Text variant="caption" color="muted">
+              Closed poll
+            </Text>
+          )}
+          {isExpired && isClosed === false && (
+            <Text variant="caption" color="muted">
+              Poll expiration reached
+            </Text>
+          )}
           {poll.options.map((option, index) => {
             const percentage =
               totalVotes === 0
@@ -125,6 +152,15 @@ const PollBallot = ({
                       />
                     )}
                     <Text>{option}</Text>
+                    {winnerIndexes.includes(index) && (
+                      <Text
+                        variant="caption"
+                        color="primary"
+                        className="rounded-full bg-primary-container px-2 py-1"
+                      >
+                        Winner
+                      </Text>
+                    )}
                   </div>
                   <Text variant="caption" color="muted">
                     {percentage}% ({voteCounts[index]})
@@ -149,25 +185,55 @@ const PollBallot = ({
           <Text variant="caption" color="muted">
             {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
           </Text>
-          {readOnly === false && existingVote !== undefined && (
-            <div className="flex justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowBallot(true)}
-              >
-                Change Vote
-              </Button>
-            </div>
-          )}
+          {readOnly === false &&
+            votingDisabled === false &&
+            existingVote !== undefined && (
+              <div className="flex justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowBallot(true)}
+                >
+                  Change Vote
+                </Button>
+              </div>
+            )}
         </div>
       )}
 
-      {canEdit && (
-        <div className="mt-3 flex justify-end">
-          <Button variant="ghost" size="sm" onClick={onEdit}>
-            Edit
-          </Button>
+      {votingDisabled === false && (canClose || canEdit) && (
+        <div className="mt-3 flex justify-end gap-2">
+          {canClose && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={closePoll.isPending}
+              onClick={() => {
+                closePoll.mutate(poll._id, {
+                  onError: (error) =>
+                    displayAlert({
+                      message: getApiErrorMessage(
+                        error,
+                        'Could not close the poll.',
+                      ),
+                      tone: 'error',
+                    }),
+                  onSuccess: () =>
+                    displayAlert({
+                      message: 'Poll closed.',
+                      tone: 'success',
+                    }),
+                });
+              }}
+            >
+              Close Poll
+            </Button>
+          )}
+          {canEdit && (
+            <Button variant="ghost" size="sm" onClick={onEdit}>
+              Edit
+            </Button>
+          )}
         </div>
       )}
     </div>

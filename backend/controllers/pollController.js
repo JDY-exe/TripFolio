@@ -7,6 +7,41 @@ const { normalizePollReferenceUrl } = require('../utils/pollReferenceUrl');
 const MAX_POLL_OPTIONS = 6;
 
 /**
+ * Validates and normalizes an optional poll expiration timestamp.
+ * @param {unknown} value - Request value for the expiration date.
+ * @returns {{expiresAt: Date|null}|{error:string}} A valid timestamp or validation error.
+ */
+const validatePollExpiration = (value) => {
+  if (value === undefined || value === null || value === '') {
+    return { expiresAt: null };
+  }
+  const expiresAt = new Date(value);
+  if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
+    return { error: 'Choose a future poll expiration date and time.' };
+  }
+  return { expiresAt };
+};
+
+/**
+ * Closes an expired active poll and persists the closing timestamp.
+ * @param {object} poll - Mongoose poll document.
+ * @returns {Promise<boolean>} Whether the poll was closed.
+ */
+const closeExpiredPoll = async (poll) => {
+  if (
+    poll.status === 'active' &&
+    poll.expiresAt &&
+    new Date(poll.expiresAt).getTime() <= Date.now()
+  ) {
+    poll.status = 'closed';
+    poll.closedAt = new Date();
+    await poll.save();
+    return true;
+  }
+  return false;
+};
+
+/**
  * Trims and validates a poll question and answer options.
  * @param {object} body - Untrusted request body.
  * @returns {{question: string, options: string[], optionUrls: string[]} | {error: string}} A valid poll draft or validation error.
@@ -57,10 +92,14 @@ const validatePollDraft = (body) => {
   const invalidUrl = normalizedUrls.find((result) => result.error);
   if (invalidUrl) return { error: invalidUrl.error };
 
+  const expiration = validatePollExpiration(body?.expiresAt);
+  if (expiration.error) return { error: expiration.error };
+
   return {
     question,
     options,
     optionUrls: normalizedUrls.map((result) => result.url ?? ''),
+    expiresAt: expiration.expiresAt,
   };
 };
 
@@ -83,8 +122,8 @@ const getTripPolls = async (req, res) => {
 
     const polls = await Poll.find({
       tripId: trip._id,
-      status: 'active',
     }).sort({ createdAt: -1 });
+    await Promise.all(polls.map((poll) => closeExpiredPoll(poll)));
     return res.status(200).json(polls);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -121,6 +160,10 @@ const submitPollVote = async (req, res) => {
     if (!poll) {
       return res.status(404).json({ message: 'Poll not found' });
     }
+    if (poll.status !== 'active') {
+      return res.status(409).json({ message: 'Closed polls are read-only' });
+    }
+    await closeExpiredPoll(poll);
     if (poll.status !== 'active') {
       return res.status(409).json({ message: 'Closed polls are read-only' });
     }
@@ -195,6 +238,7 @@ const createTripPoll = async (req, res) => {
       question: draft.question,
       options: draft.options,
       optionUrls: draft.optionUrls,
+      expiresAt: draft.expiresAt,
     });
     await poll.save();
     return res.status(201).json(poll);
@@ -251,6 +295,56 @@ const updateTripPoll = async (req, res) => {
     poll.question = draft.question;
     poll.options = draft.options;
     poll.optionUrls = draft.optionUrls;
+    poll.expiresAt = draft.expiresAt;
+    await poll.save();
+    return res.status(200).json(poll);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+/**
+ * Manually closes an active poll as its creator or as the trip owner.
+ * @param {import('express').Request} req - Request containing trip and poll IDs.
+ * @param {import('express').Response} res - Express response.
+ * @returns {Promise<import('express').Response>} The closed poll or an API error.
+ */
+const closeTripPoll = async (req, res) => {
+  try {
+    if (
+      !mongoose.isValidObjectId(req.params.id) ||
+      !mongoose.isValidObjectId(req.params.pollId)
+    ) {
+      return res.status(400).json({ message: 'Invalid trip or poll ID' });
+    }
+
+    const trip = await Trip.findById(req.params.id);
+    if (!trip || !canReadTrip(trip, req.user.id)) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+    if (trip.archived) {
+      return res.status(409).json({ message: 'Archived trips are read-only' });
+    }
+
+    const poll = await Poll.findOne({
+      _id: req.params.pollId,
+      tripId: trip._id,
+    });
+    if (!poll) {
+      return res.status(404).json({ message: 'Poll not found' });
+    }
+
+    const isOwner = String(trip.ownerId) === String(req.user.id);
+    const isCreator = String(poll.createdBy) === String(req.user.id);
+    if (!isOwner && !isCreator) {
+      return res.status(403).json({ message: 'Only the poll creator or trip owner can close this poll' });
+    }
+    if (poll.status === 'closed') {
+      return res.status(200).json(poll);
+    }
+
+    poll.status = 'closed';
+    poll.closedAt = new Date();
     await poll.save();
     return res.status(200).json(poll);
   } catch (error) {
@@ -259,6 +353,8 @@ const updateTripPoll = async (req, res) => {
 };
 
 module.exports = {
+  closeTripPoll,
+  closeExpiredPoll,
   createTripPoll,
   getTripPolls,
   submitPollVote,

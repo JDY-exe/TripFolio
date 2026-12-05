@@ -6,6 +6,62 @@ export interface PollDraftErrors {
 }
 
 /**
+ * Finds the options tied for the highest vote count.
+ * @param options - Poll option labels.
+ * @param votes - User ballots associated with the poll.
+ * @returns Zero-based indexes for every highest-voted option.
+ */
+export const getPollWinnerIndexes = (
+  options: string[],
+  votes: Array<{ optionIndex: number }> = [],
+): number[] => {
+  if (options.length === 0) return [];
+  const counts = options.map(
+    (_, index) => votes.filter((vote) => vote.optionIndex === index).length,
+  );
+  const highestCount = Math.max(...counts);
+  if (highestCount === 0) return [];
+  return counts.reduce<number[]>(
+    (indexes, count, index) =>
+      count === highestCount ? [...indexes, index] : indexes,
+    [],
+  );
+};
+
+/**
+ * Formats an ISO timestamp for a native local-datetime input.
+ * @param value - ISO timestamp or empty value.
+ * @returns A `YYYY-MM-DDTHH:mm` string in the user's local timezone.
+ */
+export const formatPollExpirationInput = (value?: string): string => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const localDate = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60_000,
+  );
+  return localDate.toISOString().slice(0, 16);
+};
+
+/**
+ * Validates an optional poll auto-close date.
+ * @param value - Native datetime-local value.
+ * @param now - Optional current time used for deterministic validation.
+ * @returns An inline validation message or undefined when valid.
+ */
+export const getPollExpirationError = (
+  value: string,
+  now = Date.now(),
+): string | undefined => {
+  if (!value) return undefined;
+  const timestamp = new Date(value).getTime();
+  if (Number.isNaN(timestamp) || timestamp <= now) {
+    return 'Choose a future date and time.';
+  }
+  return undefined;
+};
+
+/**
  * Validates and canonicalizes an optional public HTTP(S) reference URL.
  * @param value - User-entered reference link.
  * @returns The normalized URL or a validation error.

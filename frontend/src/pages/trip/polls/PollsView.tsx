@@ -16,9 +16,11 @@ import {
   type CreatePollInput,
   type Poll,
 } from '../../../queries/polls';
+import { useTripDetails } from '../../../queries/trips';
 import { getApiErrorMessage } from '../../../utils/api';
 import CreatePollModal from './CreatePollModal';
 import PollBallot from './PollBallot';
+import { formatPollExpirationInput } from './pollValidation';
 
 /**
  * Displays active trip polls and lets editable members publish new questions.
@@ -28,6 +30,7 @@ import PollBallot from './PollBallot';
 const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { data: trip } = useTripDetails(id);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [pollToEdit, setPollToEdit] = useState<Poll | null>(null);
   const { data: polls = [], isPending, isError, refetch } = usePolls(id);
@@ -155,6 +158,11 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   canEdit={
                     readOnly === false && String(poll.createdBy) === user?.id
                   }
+                  canClose={
+                    readOnly === false &&
+                    (String(poll.createdBy) === user?.id ||
+                      trip?.currentUserRole === 'owner')
+                  }
                   onEdit={() => setPollToEdit(poll)}
                 />
               </li>
@@ -182,6 +190,7 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
             optionUrls: pollToEdit.options.map(
               (_, index) => pollToEdit.optionUrls?.[index] ?? '',
             ),
+            expiresAt: formatPollExpirationInput(pollToEdit.expiresAt),
           }}
           onClose={() => setPollToEdit(null)}
           onCreate={handleEdit}

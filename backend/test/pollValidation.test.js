@@ -13,6 +13,7 @@ test('poll drafts trim valid text and preserve unique options', () => {
       question: 'Where should we eat?',
       options: ['Cafe', 'Restaurant'],
       optionUrls: ['', ''],
+      expiresAt: null,
     },
   );
 });
@@ -53,7 +54,25 @@ test('poll drafts normalize valid reference links and preserve empty links', () 
     question: 'Where should we eat?',
     options: ['Cafe', 'Restaurant'],
     optionUrls: ['https://www.yelp.com/search', ''],
+    expiresAt: null,
   });
+});
+
+test('poll drafts accept future expirations and reject past expirations', () => {
+  const draft = validatePollDraft({
+    question: 'Question',
+    options: ['A', 'B'],
+    expiresAt: '2031-01-01T12:00:00.000Z',
+  });
+  assert.equal(draft.expiresAt.toISOString(), '2031-01-01T12:00:00.000Z');
+  assert.equal(
+    validatePollDraft({
+      question: 'Question',
+      options: ['A', 'B'],
+      expiresAt: '2020-01-01T12:00:00.000Z',
+    }).error,
+    'Choose a future poll expiration date and time.',
+  );
 });
 
 test('poll drafts reject malformed links and mismatched link arrays', () => {
