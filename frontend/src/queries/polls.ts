@@ -10,6 +10,17 @@ export interface Poll {
   optionUrls?: string[];
   status: 'active' | 'closed';
   createdAt: string;
+  votes?: Array<{
+    userId: string;
+    optionIndex: number;
+  }>;
+}
+
+export interface SubmitPollVoteResponse {
+  poll: Poll;
+  voteCounts: number[];
+  totalVotes: number;
+  userVote?: number;
 }
 
 export interface CreatePollInput {
@@ -86,6 +97,69 @@ export const useUpdatePoll = (tripId: string) => {
     onSuccess: async (poll) => {
       client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
         (current ?? []).map((item) => (item._id === poll._id ? poll : item)),
+      );
+      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
+    },
+    retry: 0,
+  });
+};
+
+/**
+ * Submits or changes the authenticated member's ballot for one poll.
+ * @param tripId - Trip containing the poll.
+ * @returns A mutation that replaces the matching poll in the cache on success.
+ */
+export const useSubmitPollVote = (tripId: string, userId?: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      pollId,
+      optionIndex,
+    }: {
+      pollId: string;
+      optionIndex: number;
+    }) =>
+      postToApi<SubmitPollVoteResponse, { optionIndex: number }>(
+        `/trip/${tripId}/polls/${pollId}/vote`,
+        { optionIndex },
+      ),
+    onMutate: async ({ pollId, optionIndex }) => {
+      await client.cancelQueries({ queryKey: pollsQueryKey(tripId) });
+      const previous = client.getQueryData<Poll[]>(pollsQueryKey(tripId));
+
+      if (userId) {
+        client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
+          (current ?? []).map((poll) => {
+            if (poll._id !== pollId) return poll;
+            const otherVotes = (poll.votes ?? []).filter(
+              (vote) => String(vote.userId) !== String(userId),
+            );
+            return {
+              ...poll,
+              votes: [
+                ...otherVotes,
+                {
+                  userId,
+                  optionIndex,
+                },
+              ],
+            };
+          }),
+        );
+      }
+
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) {
+        client.setQueryData(pollsQueryKey(tripId), context.previous);
+      }
+    },
+    onSuccess: async (result) => {
+      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
+        (current ?? []).map((item) =>
+          item._id === result.poll._id ? result.poll : item,
+        ),
       );
       await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
     },

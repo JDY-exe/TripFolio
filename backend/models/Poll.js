@@ -55,6 +55,23 @@ const pollSchema = new mongoose.Schema(
       enum: ['active', 'closed'],
       default: 'active',
     },
+    votes: {
+      type: [
+        {
+          userId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+          },
+          optionIndex: {
+            type: Number,
+            required: true,
+            min: 0,
+          },
+        },
+      ],
+      default: [],
+    },
   },
   { timestamps: true },
 );
