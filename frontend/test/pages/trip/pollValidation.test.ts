@@ -3,6 +3,7 @@ import {
   getPollDraftErrors,
   getPollExpirationError,
   formatPollExpirationInput,
+  getPollWinnerIndexes,
   normalizePollReferenceUrl,
 } from '../../../src/pages/trip/polls/pollValidation';
 
@@ -57,6 +58,22 @@ describe('poll draft validation', () => {
       'Choose a future date and time.',
     );
     expect(formatPollExpirationInput('invalid')).toBe('');
+  });
+
+  it('selects the highest-voted option and all tied winners', () => {
+    expect(
+      getPollWinnerIndexes(
+        ['Museum', 'Hike'],
+        [{ optionIndex: 0 }, { optionIndex: 0 }, { optionIndex: 1 }],
+      ),
+    ).toEqual([0]);
+    expect(
+      getPollWinnerIndexes(
+        ['Museum', 'Hike'],
+        [{ optionIndex: 0 }, { optionIndex: 1 }],
+      ),
+    ).toEqual([0, 1]);
+    expect(getPollWinnerIndexes(['Museum', 'Hike'], [])).toEqual([]);
   });
 
   it('canonicalizes valid external links', () => {

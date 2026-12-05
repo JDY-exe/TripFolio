@@ -6,6 +6,29 @@ export interface PollDraftErrors {
 }
 
 /**
+ * Finds the options tied for the highest vote count.
+ * @param options - Poll option labels.
+ * @param votes - User ballots associated with the poll.
+ * @returns Zero-based indexes for every highest-voted option.
+ */
+export const getPollWinnerIndexes = (
+  options: string[],
+  votes: Array<{ optionIndex: number }> = [],
+): number[] => {
+  if (options.length === 0) return [];
+  const counts = options.map(
+    (_, index) => votes.filter((vote) => vote.optionIndex === index).length,
+  );
+  const highestCount = Math.max(...counts);
+  if (highestCount === 0) return [];
+  return counts.reduce<number[]>(
+    (indexes, count, index) =>
+      count === highestCount ? [...indexes, index] : indexes,
+    [],
+  );
+};
+
+/**
  * Formats an ISO timestamp for a native local-datetime input.
  * @param value - ISO timestamp or empty value.
  * @returns A `YYYY-MM-DDTHH:mm` string in the user's local timezone.

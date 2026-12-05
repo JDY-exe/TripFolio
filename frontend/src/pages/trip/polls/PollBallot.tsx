@@ -5,6 +5,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { useSubmitPollVote, type Poll } from '../../../queries/polls';
 import { getApiErrorMessage } from '../../../utils/api';
 import PollReferenceLink from './PollReferenceLink';
+import { getPollWinnerIndexes } from './pollValidation';
 
 interface PollBallotProps {
   poll: Poll;
@@ -41,6 +42,10 @@ const PollBallot = ({
       poll.votes?.filter((vote) => vote.optionIndex === index).length ?? 0,
   );
   const totalVotes = voteCounts.reduce((total, count) => total + count, 0);
+  const isClosed = poll.status === 'closed';
+  const winnerIndexes = isClosed
+    ? getPollWinnerIndexes(poll.options, poll.votes)
+    : [];
 
   /**
    * Submits the selected option or changes the user's existing ballot.
@@ -69,7 +74,7 @@ const PollBallot = ({
 
   return (
     <div className="mt-4">
-      {showBallot && readOnly === false && (
+      {showBallot && readOnly === false && isClosed === false && (
         <fieldset className="grid gap-2">
           <legend className="sr-only">Poll options</legend>
           {poll.options.map((option, index) => (
@@ -105,8 +110,13 @@ const PollBallot = ({
         </fieldset>
       )}
 
-      {(showBallot === false || readOnly) && (
+      {(showBallot === false || readOnly || isClosed) && (
         <div className="grid gap-3" aria-label="Poll results">
+          {isClosed && (
+            <Text variant="caption" color="muted">
+              Closed poll
+            </Text>
+          )}
           {poll.options.map((option, index) => {
             const percentage =
               totalVotes === 0
@@ -125,6 +135,15 @@ const PollBallot = ({
                       />
                     )}
                     <Text>{option}</Text>
+                    {winnerIndexes.includes(index) && (
+                      <Text
+                        variant="caption"
+                        color="primary"
+                        className="rounded-full bg-primary-container px-2 py-1"
+                      >
+                        Winner
+                      </Text>
+                    )}
                   </div>
                   <Text variant="caption" color="muted">
                     {percentage}% ({voteCounts[index]})
@@ -149,21 +168,23 @@ const PollBallot = ({
           <Text variant="caption" color="muted">
             {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
           </Text>
-          {readOnly === false && existingVote !== undefined && (
-            <div className="flex justify-end">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowBallot(true)}
-              >
-                Change Vote
-              </Button>
-            </div>
-          )}
+          {readOnly === false &&
+            isClosed === false &&
+            existingVote !== undefined && (
+              <div className="flex justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowBallot(true)}
+                >
+                  Change Vote
+                </Button>
+              </div>
+            )}
         </div>
       )}
 
-      {canEdit && (
+      {canEdit && isClosed === false && (
         <div className="mt-3 flex justify-end gap-2">
           {poll.status === 'active' && (
             <Button variant="outline" size="sm" disabled>
