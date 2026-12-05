@@ -27,7 +27,7 @@ const PollBallot = ({
   onEdit,
 }: PollBallotProps) => {
   const { user } = useAuth();
-  const submitVote = useSubmitPollVote(tripId);
+  const submitVote = useSubmitPollVote(tripId, user?.id);
   const existingVote = poll.votes?.find(
     (vote) => String(vote.userId) === user?.id,
   )?.optionIndex;

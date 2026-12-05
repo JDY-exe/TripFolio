@@ -54,7 +54,7 @@ const captureUpdatePoll = (client: QueryClient) => {
 const captureSubmitPollVote = (client: QueryClient) => {
   let mutation: ReturnType<typeof useSubmitPollVote>;
   const Probe = () => {
-    mutation = useSubmitPollVote('trip-1');
+    mutation = useSubmitPollVote('trip-1', 'member-1');
     return null;
   };
   renderToString(
@@ -186,6 +186,94 @@ describe('poll update mutation', () => {
 });
 
 describe('poll vote mutation', () => {
+  it('updates the cached ballot immediately and replaces an existing selection', async () => {
+    const client = new QueryClient();
+    const existing: Poll = {
+      _id: 'poll-existing',
+      tripId: 'trip-1',
+      createdBy: 'owner-1',
+      question: 'Which day?',
+      options: ['Friday', 'Saturday'],
+      status: 'active',
+      createdAt: '2026-11-30T12:00:00.000Z',
+      votes: [
+        { userId: 'member-1', optionIndex: 0 },
+        { userId: 'member-2', optionIndex: 0 },
+      ],
+    };
+    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
+    let resolveRequest!: (value: {
+      poll: Poll;
+      voteCounts: number[];
+      totalVotes: number;
+      userVote: number;
+    }) => void;
+    vi.mocked(postToApi).mockReturnValue(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      }),
+    );
+
+    try {
+      const pending = captureSubmitPollVote(client).mutateAsync({
+        pollId: existing._id,
+        optionIndex: 1,
+      });
+      await vi.waitFor(() =>
+        expect(
+          client.getQueryData<Poll[]>(pollsQueryKey('trip-1'))?.[0].votes,
+        ).toEqual([
+          { userId: 'member-2', optionIndex: 0 },
+          { userId: 'member-1', optionIndex: 1 },
+        ]),
+      );
+
+      resolveRequest({
+        poll: {
+          ...existing,
+          votes: [
+            { userId: 'member-2', optionIndex: 0 },
+            { userId: 'member-1', optionIndex: 1 },
+          ],
+        },
+        voteCounts: [1, 1],
+        totalVotes: 2,
+        userVote: 1,
+      });
+      await pending;
+    } finally {
+      client.clear();
+    }
+  });
+
+  it('restores the previous ballot when submission fails', async () => {
+    const client = new QueryClient();
+    const existing: Poll = {
+      _id: 'poll-existing',
+      tripId: 'trip-1',
+      createdBy: 'owner-1',
+      question: 'Which day?',
+      options: ['Friday', 'Saturday'],
+      status: 'active',
+      createdAt: '2026-11-30T12:00:00.000Z',
+      votes: [{ userId: 'member-1', optionIndex: 0 }],
+    };
+    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
+    vi.mocked(postToApi).mockRejectedValue(new Error('Vote failed'));
+
+    try {
+      await expect(
+        captureSubmitPollVote(client).mutateAsync({
+          pollId: existing._id,
+          optionIndex: 1,
+        }),
+      ).rejects.toThrow('Vote failed');
+      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([existing]);
+    } finally {
+      client.clear();
+    }
+  });
+
   it('replaces the matching poll with the server vote result', async () => {
     const client = new QueryClient();
     const existing: Poll = {
