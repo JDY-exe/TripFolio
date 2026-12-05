@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { Pencil, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
   Button,
   LoadingIndicator,
@@ -18,7 +18,7 @@ import {
 } from '../../../queries/polls';
 import { getApiErrorMessage } from '../../../utils/api';
 import CreatePollModal from './CreatePollModal';
-import PollReferenceLink from './PollReferenceLink';
+import PollBallot from './PollBallot';
 
 /**
  * Displays active trip polls and lets editable members publish new questions.
@@ -147,35 +147,16 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
                   <Text as="h3" variant="title">
                     {poll.question}
                   </Text>
-                  {readOnly === false &&
-                    String(poll.createdBy) === user?.id && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        leadingIcon={<Pencil aria-hidden size={16} />}
-                        onClick={() => setPollToEdit(poll)}
-                        data-cy={`edit-poll-${poll._id}`}
-                      >
-                        Edit
-                      </Button>
-                    )}
                 </div>
-                <ul className="mt-4 grid gap-2">
-                  {poll.options.map((option, index) => (
-                    <li
-                      key={`${poll._id}-${index}`}
-                      className="rounded-xl bg-surface-container px-4 py-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <Text>{option}</Text>
-                        <PollReferenceLink
-                          option={option}
-                          url={poll.optionUrls?.[index]}
-                        />
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                <PollBallot
+                  poll={poll}
+                  tripId={id}
+                  readOnly={readOnly}
+                  canEdit={
+                    readOnly === false && String(poll.createdBy) === user?.id
+                  }
+                  onEdit={() => setPollToEdit(poll)}
+                />
               </li>
             ))}
           </ul>
