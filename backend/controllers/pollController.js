@@ -92,6 +92,76 @@ const getTripPolls = async (req, res) => {
 };
 
 /**
+ * Adds or changes one authenticated member's vote on an active poll.
+ * @param {import('express').Request} req - Request containing trip, poll, and option IDs.
+ * @param {import('express').Response} res - Express response.
+ * @returns {Promise<import('express').Response>} The updated poll vote summary or an API error.
+ */
+const submitPollVote = async (req, res) => {
+  try {
+    if (
+      !mongoose.isValidObjectId(req.params.id) ||
+      !mongoose.isValidObjectId(req.params.pollId)
+    ) {
+      return res.status(400).json({ message: 'Invalid trip or poll ID' });
+    }
+
+    const trip = await Trip.findById(req.params.id);
+    if (!trip || !canReadTrip(trip, req.user.id)) {
+      return res.status(404).json({ message: 'Trip not found' });
+    }
+    if (trip.archived) {
+      return res.status(409).json({ message: 'Archived trips are read-only' });
+    }
+
+    const poll = await Poll.findOne({
+      _id: req.params.pollId,
+      tripId: trip._id,
+    });
+    if (!poll) {
+      return res.status(404).json({ message: 'Poll not found' });
+    }
+    if (poll.status !== 'active') {
+      return res.status(409).json({ message: 'Closed polls are read-only' });
+    }
+
+    const optionIndex = req.body?.optionIndex;
+    if (
+      !Number.isInteger(optionIndex) ||
+      optionIndex < 0 ||
+      optionIndex >= poll.options.length
+    ) {
+      return res.status(400).json({ message: 'Select a valid poll option.' });
+    }
+
+    poll.votes = (poll.votes ?? []).filter(
+      (vote) => String(vote.userId) !== String(req.user.id),
+    );
+    poll.votes.push({
+      userId: req.user.id,
+      optionIndex,
+    });
+    await poll.save();
+
+    const voteCounts = poll.options.map((_, index) =>
+      poll.votes.filter((vote) => vote.optionIndex === index).length,
+    );
+    const userVote = poll.votes.find(
+      (vote) => String(vote.userId) === String(req.user.id),
+    )?.optionIndex;
+
+    return res.status(200).json({
+      poll,
+      voteCounts,
+      totalVotes: poll.votes.length,
+      userVote,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+/**
  * Creates a poll for an editable, active trip.
  * @param {import('express').Request} req - Authenticated request containing the poll draft.
  * @param {import('express').Response} res - Express response.
@@ -191,6 +261,7 @@ const updateTripPoll = async (req, res) => {
 module.exports = {
   createTripPoll,
   getTripPolls,
+  submitPollVote,
   updateTripPoll,
   validatePollDraft,
 };

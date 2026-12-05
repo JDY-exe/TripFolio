@@ -134,6 +134,49 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   assert.deepEqual(updated.data.options, ['Museum', 'Gallery']);
   assert.equal(polls.length, 1);
 
+  const firstVote = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.editor,
+    { optionIndex: 0 },
+  );
+  assert.equal(firstVote.response.status, 200);
+  assert.deepEqual(firstVote.data.voteCounts, [1, 0]);
+  assert.equal(firstVote.data.totalVotes, 1);
+  assert.equal(firstVote.data.userVote, 0);
+
+  const changedVote = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.editor,
+    { optionIndex: 1 },
+  );
+  assert.equal(changedVote.response.status, 200);
+  assert.deepEqual(changedVote.data.voteCounts, [0, 1]);
+  assert.equal(changedVote.data.totalVotes, 1);
+  assert.equal(changedVote.data.userVote, 1);
+
+  const secondVoter = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.owner,
+    { optionIndex: 0 },
+  );
+  assert.equal(secondVoter.response.status, 200);
+  assert.deepEqual(secondVoter.data.voteCounts, [1, 1]);
+  assert.equal(secondVoter.data.totalVotes, 2);
+
+  const invalidVoteOption = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.viewer,
+    { optionIndex: 99 },
+  );
+  assert.equal(invalidVoteOption.response.status, 400);
+
+  const strangerVote = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.stranger,
+    { optionIndex: 0 },
+  );
+  assert.equal(strangerVote.response.status, 404);
+
   const deniedCreatorUpdate = await request(
     `/trip/${ids.trip}/polls/${created.data._id}`,
     ids.owner,

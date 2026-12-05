@@ -1,0 +1,666 @@
+
+
+
+
+
+Sprint 3 Planning
+Group 8: TripFolio
+John Yuan
+Daniel Choi
+Bryce Miller
+Piper Elling
+
+Sprint overview
+Sprint Overview
+This sprint will focus on finishing the features that we want to include and then mostly on improving the user experience. This will include onboarding so people can learn how to use the app and [other UX improvements]. We have developed a lot of features and one piece of feedback we received was to consider more about the user experience so we hope to make that more fluid in this sprint
+
+Scrum Master: Bryce Miller
+Meeting Plan: Wednesday afternoons/evenings
+
+Risks and challenges
+We were ambitious last sprint about the number of tasks that we took on and we believe that we could have been more conservative to allow for us to think about how they interacted instead of just developing them. Because we have so many features we have developed now it is important for us to focus on making a smooth workflow that a user would actually want to use instead of just a collection of features. Additionally, while we are working on making this improved workflow we need to make sure we maintain the functionality that we designed and don’t lose anything. Our hope is that with all of the testing we have done before we should be able to monitor our development to ensure that nothing breaks along the way. Finally, we need to make sure that we practice our demo of our product more than the previous sprint so that we can make it go smoother than last time.
+
+2.20) As a user, I want to be able to view my archived trip
+Description
+Hours
+Owner
+[F] Create All Archive Trip Page
+2
+Bryce
+[F] Create Individual Archive Trip Page
+1
+Bryce
+[B] Create Get Archived Trips
+1
+Bryce
+[I] Integrate Frontend and Backend
+3
+Bryce
+[T] Testing Backend Routes
+1
+Bryce
+TOTAL
+8
+===
+
+Acceptance criteria
+Given the viewing archived trip feature is working properly, users should see a grid of all archived trips
+Given the viewing archived trip feature is working properly, users should see a read only view of the trip now that it has been completed
+Given the viewing archived trip feature is working properly, all JEST tests should pass
+
+2.21) As a user, I want to be able to add notes to an archived itinerary
+Description
+Hours
+Owner
+[F] Create adding notes interface
+1
+Piper
+[B] Creating Post and Patch for Notes
+2
+Piper
+[I] Integrate frontend and Backend
+1
+Piper
+[T] Testing for Routes
+1
+Piper
+TOTAL
+5
+===
+
+Acceptance criteria
+Given the adding notes feature is working properly, there should be a place to add notes to an archived trip
+Give the adding notes feature is working properly, notes should not be visible on the global feed
+Given the adding notes feature is working properly, notes should only be visible for the user that wrote them
+Given the adding notes feature is working properly, all JEST tests should pass
+
+
+2.22) As a user, I want to be able to share an archived trip with another user
+Description
+Hours
+Owner
+Build "Share Archived Trip" button and modal on archived itinerary view 
+2
+Piper
+POST /trips/:id/share-archive endpoint to grant access to target user
+2
+Piper
+Add backend authorization logic ensuring only trip participants can share an archive
+1.5
+Piper
+Integrate share modal with backend API and display target user confirmation toast 
+1.5
+Piper
+Implement automated test suite covering endpoints and UI share flow
+1
+Piper
+TOTAL
+8
+===
+
+Acceptance criteria
+Given an authenticated user views an archived trip and clicks "Share Archived Trip", then a modal opens displaying a list of their friends.
+Given the user selects a recipient and confirms sharing, then the modal closes, a success toast appears, and the archived trip is made accessible to that recipient.
+Given the recipient navigates to their archived trips tab, then the shared archived trip appears in their list labeled with a "Shared with you" badge.  
+Given the automated test suite is run against the archived trip sharing endpoints and components, then all test cases pass. 
+
+
+3.1) As a user, I want the ledger to properly resolve cycles in balances
+Description
+Hours
+Owner
+Correct backend logic to simplify cycles
+3
+Daniel
+TOTAL
+3
+===
+
+Acceptance criteria
+Given that a ledger item is added, when the balance summary reaches a cycle state such as User A owes User B, B owes C, and C owes A, then the summary table properly reduces the cycle.
+
+3.2) As a user, I want to download a shareable image summarizing my trip's current statistics.
+Description
+Hours
+Owner
+Create backend logic to calculate total trip duration
+1
+Daniel
+Create backend logic to sum current expenses from the ledger
+1
+Daniel
+Create backend logic to count total events currently on the itinerary 
+1
+Daniel
+Create backend logic to tally the number of culinary stops on the itinerary
+1
+Daniel
+Create backend logic to count total photos currently on the album
+1
+Daniel
+Create backend logic to calculate total geographic distance across itinerary locations
+1.5
+Daniel
+Design and build the hidden Share Card React component
+1.5
+Daniel
+Integrate the html-to-image library and generate PNG
+2
+Daniel
+Wire the Export button to perform the calculations and download
+1.5
+Daniel
+TOTAL
+11.5
+===
+
+Acceptance criteria
+Given the user clicks the "Export Trip Stats" button, then the backend accurately calculates the current snapshot of their duration, total expenses, total events, culinary stops, distance, and photo count.
+Given the image is generating, then the UI displays a loading state, and upon completion, the browser automatically downloads a PNG file.
+Given the user opens the downloaded PNG, then they see a visually formatted graphic containing their trip name and the calculated statistics without any layout breakage.
+Given the trip has missing data (e.g., no expenses logged or no photos uploaded), when the image is generated, then those specific statistics cleanly default to 0.
+
+3.3) As a user, I want a pinned "Essentials" board that supports text and file attachments.
+Description
+Hours
+Owner
+Update Trip schema to include an essentials array supporting both text key-values and file attachment URLs 
+1.5
+Daniel
+Create backend endpoints (POST/PATCH/DELETE) and integrate secure file uploading to storage 
+4
+Daniel
+Build the frontend "Trip Essentials" card component pinned to the itinerary page
+2.5
+Daniel
+Build the interactive upload and edit modal for managing text and attachments 
+2
+Daniel
+Implement the frontend viewer/downloader so users can click to open attached QR codes or PDFs
+1.5
+Daniel
+TOTAL
+11.5
+===
+
+Acceptance criteria
+Given the user navigates to the trip dashboard, then a "Trip Essentials" section is clearly visible at the top.
+Given the user clicks "Add Essential", then they can choose to input text or upload a file.
+Given a file is attached to the essentials board, when the user clicks it, then the file opens in a new tab or downloads for immediate viewing.
+Given a user deletes an essential item, then the text is removed from the UI and any associated files are safely deleted from the backend storage.
+3.4) As a user, I want to export a PDF of my itinerary.
+Description
+Hours
+Owner
+Create backend route to fetch and compile the full chronological itinerary specifically formatted for export
+2
+Daniel
+Design a dedicated, hidden React component optimized for printing
+3
+Daniel
+Integrate a PDF generation library to capture the component
+2.5
+Daniel
+Add the "Download Offline PDF" button to the Trip Settings page and wire the download logic
+1
+Daniel
+TOTAL
+8.5
+===
+
+Acceptance criteria
+Given the user navigates to the Trip Settings, when they click "Download Offline PDF", then the app compiles the itinerary into a clean document format.
+Given the PDF is generated, then the styling drops dark mode or heavy backgrounds, displaying black text on white for printer-friendliness.
+Given the user opens the PDF, then all itinerary events appear in their correct chronological order.
+Given the export finishes processing, then the browser automatically prompts the user to download and save the PDF to their device.
+3.5) As a user, I want a "Jump to Today" button on the itinerary
+Description
+Hours
+Owner
+Create frontend logic to compare the current system date against the trip's start/end dates to determine the trip's state
+2
+Daniel
+Implement scrolling logic to programmatically scroll to specific day containers in the UI
+2.5
+Daniel
+Design and wire the persistent "Jump to Today" action button
+1.5
+Daniel
+TOTAL
+6
+===
+
+Acceptance criteria
+Given the user is viewing an active trip (current date falls between start and end dates), when they click the "Jump to Today" button, then the page smoothly scrolls directly to the current day's itinerary block.
+Given the trip is in the future, when the user clicks the button, then the page automatically scrolls to either the top or bottom.
+Given the trip is in the past, when the user clicks the button, then the page automatically scrolls to either the top or bottom.
+
+3.6) As a user, I want to create a poll for itinerary options
+Description
+Hours
+Owner
+Build UI for ‘Create Poll’
+2.5
+Piper
+Create POST /trip/:id/polls endpoint
+2
+Piper
+Build trip polls dashboard tab displaying all active polls
+1.5
+Piper
+Integrate front and backend
+1
+Piper
+Write unit and integration tests
+1
+Piper
+TOTAL
+8
+===
+
+Acceptance criteria
+If an authenticated trip member navigates to the polls tab and clicks "New Poll", then a modal opens with fields for the poll prompt and at least two option input fields.
+If the user clicks "Add Option", then an additional input field appears dynamically up to a maximum limit.
+If the user fills in a prompt with at least two distinct choices and clicks "Publish Poll", then the modal closes and the new active poll card immediately appears in the trip's poll feed.
+If the user attempts to submit a poll with empty fields or fewer than two options, then the app highlights the invalid inputs with error messages and disables submission.
+If the test runner executes the test suite for poll creation endpoints and form validation, then it passes all test cases.
+3.7) As a user, I want to embed links to itinerary options for a poll so other users can view the options
+Description
+Hours
+Owner
+Add optional external url/link import fields to each poll option
+1.5
+Piper
+Update poll model to store option reference urls and validate url formatting
+1
+Piper
+Render interactive preview cards for urls
+1.5
+Piper
+Integrate URL parsing and test link click behaviors 
+1
+Piper
+Write automated test suite for URL validation and sanitization 
+1
+Piper
+TOTAL
+6
+===
+
+Acceptance criteria
+If a user is creating or editing a poll option, then an optional "Reference Link" field is available next to each choice.
+If the user enters a valid external URL (e.g., Yelp, TripAdvisor, or Google Maps link), then the app displays an external link badge alongside that option on the poll card.
+If a voter clicks the link icon on a poll option, then the target web page opens safely in a new browser tab without navigating away from TripFolio.
+If an invalid or malformed URL is entered (e.g., missing protocol or invalid domain structure), then the frontend displays an inline format warning and prompts for correction.
+If automated testing is run against URL validation helpers and link security rendering, then it passes all test cases.
+
+3.8) As a user, I want to be able to vote on an itinerary poll
+Description
+Hours
+Owner
+Build interactive UI
+2
+Piper
+Create POST /polls/:id/vote endpoint to register and track user votes
+2
+Piper
+Implement client-side immediate vote state updates and selection state logic
+1.5
+Piper
+Integrate front and backend
+1
+Piper
+Write unit and integration tests
+1
+Piper
+TOTAL
+7.5
+===
+
+Acceptance criteria
+If an authenticated trip member views an open poll they have not voted on, then selectable radio options and a "Submit Vote" button are clearly visible.
+If the user selects an option and submits their vote, then the UI updates immediately to show real-time percentage bars and vote counts for each option.
+If a user who has already voted views the poll card, then their previous selection is visibly marked and they are given an option to "Change Vote".
+If a user changes their vote to a different option, then the previous option count decrements by one, the new option count increments by one, and a single vote per user is maintained.
+If the voting suite executes across ballot submission routes and vote mutation guards, then it passes all test cases.
+3.9) As a user, I want to be able to close polls at a specified time or at my discretion
+Description
+Hours
+Owner
+Build ‘Close Poll’ creator button and option auto close expiration datetime picker
+1.5
+Piper
+Create PATCH /polls/:id/close endpoint and backend closing timestamp logic
+1.5
+Piper
+Build closed poll state UI
+1
+Piper
+Integrate poll closing flow and verify permission guards
+1
+Piper
+Write unit and integration tests
+0.5
+Piper
+TOTAL
+5.5
+===
+
+Acceptance criteria
+If the poll creator or trip owner views an active poll, then a "Close Poll" button is displayed on the card.
+If the poll creator clicks "Close Poll", then the poll status switches to "Closed", voting controls are disabled, and the option with the highest votes receives a "Winner" badge.
+If a poll has an expiration date/time set, then the poll automatically changes to closed status and stops accepting new votes once the deadline is reached.
+If automated unit and API security tests are executed for closing behavior and permission checks, then it passes all test cases.
+
+3.10) As a user, once a poll is closed, I would like to see the result of the poll reflected in the itinerary
+Description
+Hours
+Owner
+Build frontend poll results display
+4
+John
+Integrate frontend and backend
+1
+John
+TOTAL
+5
+===
+
+Acceptance criteria
+When a poll is closed, users can see who voted for which option, as well as which option had more votes.
+Polls that have a majority winner will be converted to events in the itinerary automatically.
+Polls that are tied will have an option to be manually resolved. After manual resolution, the winner will be converted to an event and added to the itinerary.
+Automated testing passes.
+
+3.11) As a user, I would like to delete a poll
+Description
+Hours
+Owner
+Make delete button on poll
+2
+John
+Make DELETE poll
+1
+John
+Integrate frontend and backend, add tests
+1
+John
+TOTAL
+4
+===
+
+Acceptance criteria
+When a poll is deleted, users can no longer see it.
+When a poll is deleted, no new events will be added as a result of the deletion. (Contrary to the automatic resolving behavior when a poll is “closed”)
+Automated testing passes.
+3.12) As a user, I want to be able to reset my password
+Description
+Hours
+Owner
+Create button and modal on Account Page to reset password
+2
+Bryce
+Create route to reset Password for a user
+1
+Bryce
+Integrate the frontend and backend
+3
+Bryce
+Test cases (Make sure they can still log in after)
+2
+Bryce
+TOTAL
+8
+===
+
+Acceptance criteria
+Given that resetting passwords is implemented properly there should be a button that opens up the reset password modal on the Account page
+Given that resetting passwords is implemented properly if the old password is incorrect, or the new password and confirmation don’t match the password will not be reset
+Given that resetting passwords is implemented properly if the old password is correct, and the new password and confirmation match the password will be reset to the new password
+Given that resetting passwords is implemented properly all test cases should pass
+3.13) As an admin, I want to be able to delete accounts
+Description
+Hours
+Owner
+Modify User Schema to make Admins
+.5
+Bryce
+Create Admin Elevation Route
+1
+Bryce
+Create Route for admins to delete accounts
+1
+Bryce
+Create frontend Admin page
+2
+Bryce
+Create frontend delete account option on Admin Page
+1
+Bryce
+Integrate frontend and backend
+3
+Bryce
+Create test cases
+1.5
+Bryce
+TOTAL
+10
+===
+
+Acceptance criteria
+Given admin deletion is working properly an account can be elevated to an admin
+Given admin deletion is working properly an admin can delete an account
+Given admin deletion is working properly all test cases will pass
+
+3.14) As an admin, I want to be able to hide trips on the social pages
+Description
+Hours
+Owner
+Create panel on admin page to hide trips from the social page
+1
+Bryce
+Create option on social page for admins to hide a trip
+1
+Bryce
+Create route for admins to hide a trip
+1.5
+Bryce
+Integrate frontend and backend
+1.5
+Bryce
+Test Cases
+1
+Bryce
+TOTAL
+6
+===
+
+Acceptance criteria
+Given that hiding social pages is working correctly there should be an option to hide a social trip on the admin page
+Given that hiding social pages is working correctly there should be an option to hide a social trip on the 
+Given that hiding social pages is working correctly a hidden page shouldn’t appear on social pages anymore
+Given that hiding social pages is working correctly all test cases should work.
+3.15) As a user, I would like a smooth onboarding experience
+Description
+Hours
+Owner
+Modify User Schema to store onboarding status
+1
+Bryce
+Create Frontend States of different onboarding status
+6
+Bryce
+Create Routes to progress onboarding status
+1
+Bryce
+Integrate Frontend and Backend as onboarding status progress
+6
+Bryce
+Test Routes
+2
+Bryce
+TOTAL
+16
+===
+
+Acceptance criteria
+Given the user hasn’t started onboarding they will be presented with an explanation of the product and a prompt to create a new trip
+Given the user is creating their first trip they will see an explanation of all the information on the trip creation page
+Given the user has created a blank trip they will be see an explanation of how to create itinerary events
+Given the user has created a blank trip they will see an explanation of creation logistic events
+Given the user has created a blank trip they will see an explanation of uploading to the album
+Given the user has created a blank trip they will see an explanation of using the ledger
+Given the user hasn’t used the social page on their first visit they will see receive information on how to use the social page
+Given the onboarding experience works all test routes will pass
+3.16) As a user, I want the app to have a good user experience when using the app
+Description
+Hours
+Owner
+Change events to not have fixed start and end times
+5
+John
+Make UI, UX more consistent and polished
+15
+John
+TOTAL
+20
+===
+
+Acceptance criteria
+Events should no longer contain a required, fixed, start and end time. Instead, events should be easily arrangeable using drag-and-drop.
+Users using the app should have minimal friction when interacting with the app (more detailed UI/UX improvement summary can be provided as the sprint progresses)
+Reworked ledger: 
+Easier to track relationships in expense cards b/c of profile pictures. 
+Made new expense creation modal, also with profile pictures
+Made new balances sidebar, focused on only active user
+Reworked archived trips:
+Archived trips are not included under the “my trips” page, but they are greyed out + “archived” tab. There was no good reason for another page. This keeps the app clean
+Archived trips now show description, plus other metadata in-line with the itinerary. An archived trip is supposed to read better, so this layout supports that
+Reworked share trip to have instagram-style user share, or link copy, depending on private/public. Interface is easier to use
+Reworked trip settings:
+Organization of settings.
+Moved description into settings. Description would grow too long sometimes for it to be in the sidebar of the itinerary.
+Improved friend invite workflow.
+
+3.17) As a user, I want to brainstorm sightseeing ideas before making a well-defined itinerary
+Description
+Hours
+Owner
+Make a collapsable pinboard to the right of itinerary
+5
+John
+Make POST pinboard
+2
+John
+Make backend changes
+2
+John
+Integrate frontend and backend
+2
+John
+TOTAL
+11
+===
+
+Acceptance criteria
+Users should be able to add sightseeing ideas to a pinboard.
+Users should be able to drag-and-drop their ideas straight into the itinerary.
+Users should be able to group their ideas on the pinboard.
+Automated testing passes.
+
+Team member hour breakdown
+Member
+General responsibilities
+Hours
+John
+UI/UX polish, Polls, Pinboard
+40
+Piper
+Archive notes and sharing, Poll creation and voting
+40
+Bryce
+Archive Trips view, Account settings/admin, Onboarding
+48
+Daniel
+Statistics, Essentials board, and QOL improvements
+40.5
+TOTAL
+===
+168.5
+
+
+Remaining backlog
+User Account (Backend: 15h, Frontend: 20h, Connecting: 10h) = 45
+As a user, I want to create an account with username, email, and password
+As a user, I want to set a profile picture
+As a user, I want to login to my account using my email and password
+As a user, I want to be able to friend other users
+As a user, I want to be able to reset my password (if time allows)
+As an admin, I want to be able to delete user accounts (if time allows)
+
+Trip Creation (Backend: 15h, Frontend: 20h, Connecting 5h) = 40
+As a user, I want to create a trip with a defined time period and trip name
+As a user, I want to view a tab with all trips I am in
+As a user, I want to set a profile picture for the trip
+As a user, I want to set a trip as private vs. public
+
+Logistics (Backend: 10h, Frontend: 15h, Connecting: 5h) = 30
+As a user, I want to be able to add flights to my trip. 
+As a user, I want to be able to add rental cars to my trip.
+As a user, I want to be able to add hotels to my trip.
+
+Itinerary planning (Backend: 20h, Frontend: 40h, Connecting: 10h) = 70
+As a user, I want to create a blank itinerary with a title, description and dates
+As a user, I want to be able to add destinations/attractions to my itinerary
+As a user, I want to be able to add restaurants or bars to my itinerary
+As a user, I want to be able to add transit to my itinerary (if time allows)
+As a user, I want to be able to see a map with items on my itinerary (if time allows)
+
+Trip sharing (Backend: 20h, Frontend: 20h, Connecting: 10h) = 50
+As a user, I want to be able to share my trip with my friends or family.
+As a user, I want to be able to accept an invite to a trip
+As a user, I want to be able to designate users as read-only users
+As a user, I want to be able to edit the trip one-at-a-time. (We do not want to implement something like google docs live-update yet. One user will be able to commit changes at a time, with a write lock)
+As a user, I want to be able to edit the trip in real-time (if time allows). This is the above mentioned google-docs-live-update
+
+Photo Upload (Backend: 20h, Frontend: 25h, Connecting: 10h) = 55
+As a user, I want to be able to upload photos to the app
+As a user, I want my photos to be linked to events on my itinerary
+As a user, I want to be able to view all of my photos associated with a trip in a grid like menu
+As a user, I want my past uploaded photos to be visible when viewing my archived itineraries
+As a user I want to view photos that other users have uploaded to a trip
+As a user, I want to be able to see on a map where my photos were taken using the geotagging available in most photos
+As a user, I can hide certain photos on a public trip (if time allows)
+
+Ledger (Backend: 10h, Frontend: 15h, Connecting: 5h) = 30
+As a user, I want to be able to set an overall budget
+As a user, I want to be able to add costs to every item in the itinerary, such as flights, rental cars, hotels, etc. (see section B for all features)
+As a user, if I upload an expense I want to be able designate other users to split the expense.
+As a user, I want to be able to see how much money is owed to everyone else on the trip.
+As a user, I want to be able to remove an item from the ledger (in case someone double adds the same item).
+
+Archiving (Backend: 10h, Frontend: 30h, Connecting: 5h) = 45
+As a user, when a trip is over, I want to be able to archive a trip
+As a user, I want to be able to view my archived trip
+As a user, I want to be able to add notes to an archived itinerary
+As a user, I want to be able to share an archived trip with another user
+As a user, I want to be able to set an archived trip to public or private
+
+Statistics (Backend: 15h Frontend: 20h, Connecting 5h) = 40
+As a user, I want to download a shareable image summarizing my trip's current statistics.
+
+Polling (Backend: 20h, Frontend: 20h, Connecting 5h) = 45
+As a user, I want to create a poll for itinerary options
+As a user, I want to embed links to itinerary options for a poll so other users can view the options
+As a user, I want to be able to vote on an itinerary poll
+As a user, I want to be able to close polls at a specified time or at my discretion
+As a user, once a poll is closed, I would like to see the result of the poll reflected in the itinerary
+As a user, I would like to delete a poll
+
+Social (Backend: 15h Frontend: 10h, Connecting 5:) = 30
+As a user, I want to be able to share the highlights of my trip to external social medias such as facebook or instagram
+As a user, I want to view a scrollable feed of public itineraries
+As a user, I want to be able to upvote itineraries
+As a user, I want to be able to search by location and get the most popular itineraries
+As a user, I want to hide myself from a public trip
+
