@@ -55,6 +55,14 @@ const pollSchema = new mongoose.Schema(
       enum: ['active', 'closed'],
       default: 'active',
     },
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+    closedAt: {
+      type: Date,
+      default: null,
+    },
     votes: {
       type: [
         {

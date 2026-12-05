@@ -52,7 +52,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
           .filter(
             (poll) =>
               String(poll.tripId) === String(filter.tripId) &&
-              poll.status === filter.status,
+              (filter.status === undefined || poll.status === filter.status),
           )
           .sort((a, b) => b.createdAt - a.createdAt),
     };
@@ -109,6 +109,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     question: '  Which activity? ',
     options: [' Museum ', 'Hike'],
     optionUrls: ['https://www.tripadvisor.com', ''],
+    expiresAt: '2031-01-01T12:00:00.000Z',
   });
   assert.equal(created.response.status, 201);
   assert.equal(created.data.question, 'Which activity?');
@@ -118,6 +119,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     'https://www.tripadvisor.com/',
     '',
   ]);
+  assert.equal(created.data.expiresAt, '2031-01-01T12:00:00.000Z');
 
   const updated = await request(
     `/trip/${ids.trip}/polls/${created.data._id}`,
@@ -179,6 +181,22 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   assert.deepEqual(secondVoter.data.voteCounts, [1, 1]);
   assert.equal(secondVoter.data.totalVotes, 2);
 
+  const activePoll = polls.find(
+    (poll) => String(poll._id) === String(created.data._id),
+  );
+  activePoll.expiresAt = new Date(Date.now() - 60_000);
+  const expiredVote = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.owner,
+    { optionIndex: 1 },
+  );
+  assert.equal(expiredVote.response.status, 409);
+  assert.equal(activePoll.status, 'closed');
+  assert.ok(activePoll.closedAt);
+  activePoll.status = 'active';
+  activePoll.expiresAt = null;
+  activePoll.closedAt = null;
+
   const invalidVoteOption = await request(
     `/trip/${ids.trip}/polls/${created.data._id}/vote`,
     ids.viewer,
@@ -200,9 +218,6 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   );
   assert.equal(archivedVote.response.status, 409);
 
-  const activePoll = polls.find(
-    (poll) => String(poll._id) === String(created.data._id),
-  );
   activePoll.status = 'closed';
   const closedVote = await request(
     `/trip/${ids.trip}/polls/${created.data._id}/vote`,
@@ -211,6 +226,37 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   );
   assert.equal(closedVote.response.status, 409);
   activePoll.status = 'active';
+
+  const creatorClose = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/close`,
+    ids.editor,
+    {},
+    'PATCH',
+  );
+  assert.equal(creatorClose.response.status, 200);
+  assert.equal(creatorClose.data.status, 'closed');
+  assert.ok(creatorClose.data.closedAt);
+  activePoll.status = 'active';
+  activePoll.closedAt = null;
+
+  const ownerClose = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/close`,
+    ids.owner,
+    {},
+    'PATCH',
+  );
+  assert.equal(ownerClose.response.status, 200);
+  assert.equal(ownerClose.data.status, 'closed');
+  activePoll.status = 'active';
+  activePoll.closedAt = null;
+
+  const viewerClose = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/close`,
+    ids.viewer,
+    {},
+    'PATCH',
+  );
+  assert.equal(viewerClose.response.status, 403);
 
   const deniedCreatorUpdate = await request(
     `/trip/${ids.trip}/polls/${created.data._id}`,
@@ -235,7 +281,7 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   assert.equal(list.status, 200);
   const listedPolls = await list.json();
   assert.equal(listedPolls.length, 1);
-  assert.equal(lastFindFilter.status, 'active');
+  assert.equal(lastFindFilter.status, undefined);
 
   const duplicate = await request(`/trip/${ids.trip}/polls`, ids.owner, {
     question: 'Question?',
@@ -254,6 +300,13 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
   });
   assert.equal(tooManyOptions.response.status, 400);
+
+  const pastExpiration = await request(`/trip/${ids.trip}/polls`, ids.owner, {
+    question: 'Question?',
+    options: ['A', 'B'],
+    expiresAt: '2020-01-01T12:00:00.000Z',
+  });
+  assert.equal(pastExpiration.response.status, 400);
 
   const deniedViewer = await request(`/trip/${ids.trip}/polls`, ids.viewer, {
     question: 'Question?',
