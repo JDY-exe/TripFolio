@@ -10,6 +10,7 @@ import {
 } from '../../../components/common';
 import {
   getPollDraftErrors,
+  getPollExpirationError,
   normalizePollReferenceUrl,
   type PollDraftErrors,
 } from './pollValidation';
@@ -18,6 +19,7 @@ export interface CreatePollInput {
   question: string;
   options: string[];
   optionUrls?: string[];
+  expiresAt?: string;
 }
 
 interface CreatePollModalProps {
@@ -45,6 +47,7 @@ const CreatePollModal = ({
   const [optionUrls, setOptionUrls] = useState(
     initialPoll?.optionUrls ?? ['', ''],
   );
+  const [expiresAt, setExpiresAt] = useState(initialPoll?.expiresAt ?? '');
   const [submitted, setSubmitted] = useState(false);
 
   /**
@@ -55,6 +58,7 @@ const CreatePollModal = ({
     setQuestion('');
     setOptions(['', '']);
     setOptionUrls(['', '']);
+    setExpiresAt('');
     setSubmitted(false);
     onClose();
   };
@@ -110,9 +114,11 @@ const CreatePollModal = ({
     const trimmedQuestion = question.trim();
     const trimmedOptions = options.map((option) => option.trim());
     const errors = getPollDraftErrors(question, options, optionUrls);
+    const expirationError = getPollExpirationError(expiresAt);
     if (
       errors.question ||
       errors.form ||
+      expirationError ||
       errors.options.some((optionError) => Boolean(optionError)) ||
       errors.optionUrls.some((optionUrlError) => Boolean(optionUrlError))
     )
@@ -122,12 +128,14 @@ const CreatePollModal = ({
     setQuestion('');
     setOptions(['', '']);
     setOptionUrls(['', '']);
+    setExpiresAt('');
     onCreate({
       question: trimmedQuestion,
       options: trimmedOptions,
       optionUrls: optionUrls.map(
         (url) => normalizePollReferenceUrl(url).url ?? '',
       ),
+      expiresAt: expiresAt || undefined,
     });
   };
 
@@ -146,6 +154,8 @@ const CreatePollModal = ({
     errors.options.some((optionError) => Boolean(optionError)) ||
     errors.optionUrls.some((optionUrlError) => Boolean(optionUrlError));
   const publishDisabled = isSubmitting || hasErrors;
+  const expirationError = getPollExpirationError(expiresAt);
+  const submitDisabled = publishDisabled || Boolean(expirationError);
 
   return (
     <Modal
@@ -168,7 +178,7 @@ const CreatePollModal = ({
           >
             Cancel
           </Button>
-          <Button disabled={publishDisabled} onClick={handleCreate}>
+          <Button disabled={submitDisabled} onClick={handleCreate}>
             {isSubmitting
               ? initialPoll
                 ? 'Saving...'
@@ -204,6 +214,19 @@ const CreatePollModal = ({
             </Text>
           )}
         </div>
+
+        <TextField
+          id="poll-expiration"
+          label="Auto-close at"
+          type="datetime-local"
+          value={expiresAt}
+          min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+            .toISOString()
+            .slice(0, 16)}
+          onChange={(event) => setExpiresAt(event.target.value)}
+          error={expirationError}
+          hint="Optional. The poll closes automatically at this date and time."
+        />
 
         <div className="space-y-3">
           <Text as="p" variant="label" color="muted">

@@ -164,7 +164,12 @@ const PollBallot = ({
       )}
 
       {canEdit && (
-        <div className="mt-3 flex justify-end">
+        <div className="mt-3 flex justify-end gap-2">
+          {poll.status === 'active' && (
+            <Button variant="outline" size="sm" disabled>
+              Close Poll
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={onEdit}>
             Edit
           </Button>

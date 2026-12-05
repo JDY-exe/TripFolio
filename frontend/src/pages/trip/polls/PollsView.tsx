@@ -19,6 +19,7 @@ import {
 import { getApiErrorMessage } from '../../../utils/api';
 import CreatePollModal from './CreatePollModal';
 import PollBallot from './PollBallot';
+import { formatPollExpirationInput } from './pollValidation';
 
 /**
  * Displays active trip polls and lets editable members publish new questions.
@@ -182,6 +183,7 @@ const PollsView = ({ readOnly = false }: { readOnly?: boolean }) => {
             optionUrls: pollToEdit.options.map(
               (_, index) => pollToEdit.optionUrls?.[index] ?? '',
             ),
+            expiresAt: formatPollExpirationInput(pollToEdit.expiresAt),
           }}
           onClose={() => setPollToEdit(null)}
           onCreate={handleEdit}

@@ -9,6 +9,8 @@ export interface Poll {
   options: string[];
   optionUrls?: string[];
   status: 'active' | 'closed';
+  expiresAt?: string;
+  closedAt?: string;
   createdAt: string;
   votes?: Array<{
     userId: string;
@@ -27,6 +29,7 @@ export interface CreatePollInput {
   question: string;
   options: string[];
   optionUrls?: string[];
+  expiresAt?: string;
 }
 
 /**

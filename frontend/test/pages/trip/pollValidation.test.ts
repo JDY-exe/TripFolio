@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   getPollDraftErrors,
+  getPollExpirationError,
+  formatPollExpirationInput,
   normalizePollReferenceUrl,
 } from '../../../src/pages/trip/polls/pollValidation';
 
@@ -47,6 +49,14 @@ describe('poll draft validation', () => {
     expect(errors.optionUrls[0]).toBe(
       'Enter a valid external http or https URL.',
     );
+  });
+
+  it('requires a future poll expiration and formats ISO timestamps', () => {
+    expect(getPollExpirationError('', 1_700_000_000_000)).toBeUndefined();
+    expect(getPollExpirationError('2024-01-01T12:00', 1_735_689_600_000)).toBe(
+      'Choose a future date and time.',
+    );
+    expect(formatPollExpirationInput('invalid')).toBe('');
   });
 
   it('canonicalizes valid external links', () => {
