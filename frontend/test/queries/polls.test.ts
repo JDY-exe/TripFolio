@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   pollsQueryKey,
+  useClosePoll,
   useCreatePoll,
   useSubmitPollVote,
   useUpdatePoll,
@@ -38,6 +39,23 @@ const captureUpdatePoll = (client: QueryClient) => {
   let mutation: ReturnType<typeof useUpdatePoll>;
   const Probe = () => {
     mutation = useUpdatePoll('trip-1');
+    return null;
+  };
+  renderToString(
+    createElement(QueryClientProvider, { client }, createElement(Probe)),
+  );
+  return mutation!;
+};
+
+/**
+ * Captures the real poll close mutation under an isolated query provider.
+ * @param client - Query client scoped to the test.
+ * @returns The captured close mutation.
+ */
+const captureClosePoll = (client: QueryClient) => {
+  let mutation: ReturnType<typeof useClosePoll>;
+  const Probe = () => {
+    mutation = useClosePoll('trip-1');
     return null;
   };
   renderToString(
@@ -176,6 +194,44 @@ describe('poll update mutation', () => {
         draft,
       );
       expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([updated]);
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: pollsQueryKey('trip-1'),
+      });
+    } finally {
+      client.clear();
+    }
+  });
+});
+
+describe('poll close mutation', () => {
+  it('replaces the active poll with the server closed state', async () => {
+    const client = new QueryClient();
+    const active: Poll = {
+      _id: 'poll-existing',
+      tripId: 'trip-1',
+      createdBy: 'owner-1',
+      question: 'Which day?',
+      options: ['Friday', 'Saturday'],
+      status: 'active',
+      createdAt: '2026-11-30T12:00:00.000Z',
+      votes: [{ userId: 'member-1', optionIndex: 0 }],
+    };
+    const closed: Poll = {
+      ...active,
+      status: 'closed',
+      closedAt: '2026-12-01T12:00:00.000Z',
+    };
+    client.setQueryData(pollsQueryKey('trip-1'), [active]);
+    vi.mocked(patchToApi).mockResolvedValue(closed);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+    try {
+      await captureClosePoll(client).mutateAsync(active._id);
+      expect(patchToApi).toHaveBeenCalledWith(
+        '/trip/trip-1/polls/poll-existing/close',
+        {},
+      );
+      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([closed]);
       expect(invalidate).toHaveBeenCalledWith({
         queryKey: pollsQueryKey('trip-1'),
       });

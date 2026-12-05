@@ -108,6 +108,29 @@ export const useUpdatePoll = (tripId: string) => {
 };
 
 /**
+ * Closes an active poll through the authenticated trip API.
+ * @param tripId - Trip containing the poll.
+ * @returns A mutation that replaces the closed poll in the cache.
+ */
+export const useClosePoll = (tripId: string) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (pollId: string) =>
+      patchToApi<Poll, Record<string, never>>(
+        `/trip/${tripId}/polls/${pollId}/close`,
+        {},
+      ),
+    onSuccess: async (poll) => {
+      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
+        (current ?? []).map((item) => (item._id === poll._id ? poll : item)),
+      );
+      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
+    },
+    retry: 0,
+  });
+};
+
+/**
  * Submits or changes the authenticated member's ballot for one poll.
  * @param tripId - Trip containing the poll.
  * @returns A mutation that replaces the matching poll in the cache on success.
