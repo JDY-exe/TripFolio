@@ -258,6 +258,35 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   );
   assert.equal(viewerClose.response.status, 403);
 
+  const strangerClose = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/close`,
+    ids.stranger,
+    {},
+    'PATCH',
+  );
+  assert.equal(strangerClose.response.status, 404);
+
+  const archivedClose = await request(
+    `/trip/${ids.archivedTrip}/polls/${created.data._id}/close`,
+    ids.owner,
+    {},
+    'PATCH',
+  );
+  assert.equal(archivedClose.response.status, 409);
+
+  activePoll.status = 'closed';
+  activePoll.closedAt = new Date();
+  const repeatedClose = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/close`,
+    ids.editor,
+    {},
+    'PATCH',
+  );
+  assert.equal(repeatedClose.response.status, 200);
+  assert.equal(repeatedClose.data.status, 'closed');
+  activePoll.status = 'active';
+  activePoll.closedAt = null;
+
   const deniedCreatorUpdate = await request(
     `/trip/${ids.trip}/polls/${created.data._id}`,
     ids.owner,
