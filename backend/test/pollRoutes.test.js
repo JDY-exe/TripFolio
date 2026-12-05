@@ -154,6 +154,22 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
   assert.equal(changedVote.data.totalVotes, 1);
   assert.equal(changedVote.data.userVote, 1);
 
+  const repeatedVote = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.editor,
+    { optionIndex: 1 },
+  );
+  assert.equal(repeatedVote.response.status, 200);
+  assert.deepEqual(repeatedVote.data.voteCounts, [0, 1]);
+  assert.equal(repeatedVote.data.totalVotes, 1);
+
+  const missingVoteOption = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.viewer,
+    {},
+  );
+  assert.equal(missingVoteOption.response.status, 400);
+
   const secondVoter = await request(
     `/trip/${ids.trip}/polls/${created.data._id}/vote`,
     ids.owner,
@@ -176,6 +192,25 @@ test('POST /trip/:id/polls creates polls for editors and rejects invalid request
     { optionIndex: 0 },
   );
   assert.equal(strangerVote.response.status, 404);
+
+  const archivedVote = await request(
+    `/trip/${ids.archivedTrip}/polls/${created.data._id}/vote`,
+    ids.owner,
+    { optionIndex: 0 },
+  );
+  assert.equal(archivedVote.response.status, 409);
+
+  const activePoll = polls.find(
+    (poll) => String(poll._id) === String(created.data._id),
+  );
+  activePoll.status = 'closed';
+  const closedVote = await request(
+    `/trip/${ids.trip}/polls/${created.data._id}/vote`,
+    ids.owner,
+    { optionIndex: 0 },
+  );
+  assert.equal(closedVote.response.status, 409);
+  activePoll.status = 'active';
 
   const deniedCreatorUpdate = await request(
     `/trip/${ids.trip}/polls/${created.data._id}`,
