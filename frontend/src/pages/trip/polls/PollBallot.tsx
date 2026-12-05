@@ -201,7 +201,7 @@ const PollBallot = ({
         </div>
       )}
 
-      {canEdit && votingDisabled === false && (
+      {votingDisabled === false && (canClose || canEdit) && (
         <div className="mt-3 flex justify-end gap-2">
           {canClose && (
             <Button
@@ -229,9 +229,11 @@ const PollBallot = ({
               Close Poll
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={onEdit}>
-            Edit
-          </Button>
+          {canEdit && (
+            <Button variant="ghost" size="sm" onClick={onEdit}>
+              Edit
+            </Button>
+          )}
         </div>
       )}
     </div>
