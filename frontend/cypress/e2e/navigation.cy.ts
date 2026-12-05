@@ -6,6 +6,7 @@ import { visitAsUser } from '../support/auth';
 describe('Navigation', () => {
   beforeEach(() => {
     cy.intercept({ method: 'GET', pathname: '/trip' }, { body: [] });
+    cy.intercept({ method: 'GET', pathname: '/trip/archived' }, { body: [] });
     cy.intercept(
       {
         method: 'GET',

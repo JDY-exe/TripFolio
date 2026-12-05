@@ -6,7 +6,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import {
   tripsQueryKey,
   useTrips,
-  useArchivedTrips,
   useTripInvitations,
 } from '../../queries/trips';
 import CreateTrip from './CreateTrip';
@@ -19,14 +18,6 @@ const MyTrips = () => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const currentTrips = useTrips(user?.id);
-  const archivedTrips = useArchivedTrips(user?.id);
-  const isEmpty =
-    !currentTrips.isPending &&
-    !currentTrips.isError &&
-    !archivedTrips.isPending &&
-    !archivedTrips.isError &&
-    currentTrips.trips.length === 0 &&
-    archivedTrips.trips.length === 0;
   const invitations = useTripInvitations(user?.id);
   const [isInvitationsOpen, setIsInvitationsOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -66,9 +57,10 @@ const MyTrips = () => {
         </header>
 
         <div className="mt-8 grid gap-6 md:grid-cols-2">
-          {isEmpty && <EmptyTrips />}
+          {!currentTrips.isPending &&
+            !currentTrips.isError &&
+            currentTrips.trips.length === 0 && <EmptyTrips />}
           <TripList {...currentTrips} />
-          <TripList {...archivedTrips} archived />
         </div>
       </section>
       <TripInvitations

@@ -61,10 +61,10 @@ const mockArchivedTrip = () => {
 describe('archived trips reuse shared views', () => {
   beforeEach(mockArchivedTrip);
 
-  it('returns from an archived trip to the combined list', () => {
+  it('returns from an archived trip to the archived trips list', () => {
     visitAsUser(`/trip/archived/${fixture.trip._id}`);
-    cy.get('[data-cy="nav-back"]').should('contain.text', 'My Trips').click();
-    cy.location('pathname').should('eq', '/my-trips');
+    cy.get('[data-cy="nav-back"]').should('contain.text', 'Archived').click();
+    cy.location('pathname').should('eq', '/archived-trips');
     cy.get(`[data-cy="trip-card-${fixture.trip._id}"]`).should('exist');
   });
 
@@ -73,7 +73,7 @@ describe('archived trips reuse shared views', () => {
       body: [{ ...fixture.trip, sharedWithYou: true }],
     });
 
-    visitAsUser('/my-trips');
+    visitAsUser('/archived-trips');
     cy.get('[data-cy="shared-with-you-badge"]').should(
       'contain.text',
       'Shared with you',
@@ -298,7 +298,7 @@ describe('archived trips reuse shared views', () => {
       { body: sharedRecipientFixture.trip },
     );
 
-    visitAsUser('/my-trips', 'viewer');
+    visitAsUser('/archived-trips', 'viewer');
     cy.get('[data-cy="shared-with-you-badge"]').should(
       'contain.text',
       'Shared with you',
@@ -337,7 +337,7 @@ describe('archived trips reuse shared views', () => {
       ],
     });
 
-    visitAsUser('/my-trips');
+    visitAsUser('/archived-trips');
     cy.get(`[data-cy="trip-card-container-${fixture.trip._id}"]`).should(
       'contain.text',
       '3 Travelers',
@@ -345,7 +345,7 @@ describe('archived trips reuse shared views', () => {
   });
 
   it('browses itinerary, reservations, and photos without editing controls', () => {
-    visitAsUser('/my-trips');
+    visitAsUser('/archived-trips');
     cy.get(`[data-cy="trip-card-${fixture.trip._id}"]`)
       .should('have.attr', 'href', `/trip/archived/${fixture.trip._id}`)
       .click();

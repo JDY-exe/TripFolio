@@ -1,4 +1,5 @@
 import {
+  Archive,
   CalendarDays,
   CircleDollarSign,
   Globe2,
@@ -19,6 +20,7 @@ export type TripSection =
 export const topLevelNavItems = [
   { value: '/social', label: 'Social', icon: Globe2 },
   { value: '/my-trips', label: 'My Trips', icon: Luggage },
+  { value: '/archived-trips', label: 'Archived', icon: Archive },
   { value: '/profile', label: 'Profile', icon: UserRound },
 ] as const satisfies readonly BottomNavItem[];
 
