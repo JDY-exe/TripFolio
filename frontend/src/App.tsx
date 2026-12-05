@@ -19,6 +19,7 @@ import {
 import { LoadingProvider, useLoading } from './contexts/LoadingContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import Auth from './pages/auth/Auth';
+import ArchivedTrips from './pages/my-trips/ArchivedTrips';
 import MyTrips from './pages/my-trips/MyTrips';
 import Profile from './pages/profile/Profile';
 import Search from './pages/search/Search';
@@ -76,10 +77,7 @@ const AppContent = () => {
             <Route path="trip" element={<Trip />} />
             <Route path="trip/archived/:id" element={<Trip archived />} />
             <Route path="trip/:id" element={<Trip />} />
-            <Route
-              path="archived-trips"
-              element={<Navigate to="/my-trips" replace />}
-            />
+            <Route path="archived-trips" element={<ArchivedTrips />} />
             <Route path="*" element={<Navigate to="/my-trips" replace />} />
           </Route>
         </Routes>

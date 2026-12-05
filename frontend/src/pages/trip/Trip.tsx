@@ -90,8 +90,8 @@ const Trip = ({ archived = false }: { archived?: boolean }) => {
         onChange={(value) => setSearchParams({ section: value })}
         leadingAction={{
           icon: ArrowLeft,
-          label: 'My Trips',
-          onClick: () => navigate('/my-trips'),
+          label: archived ? 'Archived' : 'My Trips',
+          onClick: () => navigate(archived ? '/archived-trips' : '/my-trips'),
         }}
       />
     </section>

@@ -4,8 +4,9 @@
   "backLabel": "My Trips",
   "destinations": [
     { "label": "Social", "path": "/social" },
-    { "label": "Profile", "path": "/profile" },
-    { "label": "My Trips", "path": "/my-trips" }
+    { "label": "My Trips", "path": "/my-trips" },
+    { "label": "Archived Trips", "path": "/archived-trips" },
+    { "label": "Profile", "path": "/profile" }
   ],
   "sections": ["Itinerary", "Ledger", "Logistics"]
 }
