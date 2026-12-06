@@ -13,6 +13,7 @@ import CreateTrip from './CreateTrip';
 import TripList from './TripList';
 import TripInvitations from './TripInvitations';
 import EmptyTrips from './EmptyTrips';
+import MyTripsOnboarding from './MyTripsOnboarding';
 
 /** Fetches and displays trips, with creation available from an in-page modal. @returns The My Trips page. */
 const MyTrips = () => {
@@ -54,14 +55,16 @@ const MyTrips = () => {
               Invitations
               {invitations.data?.length ? ` (${invitations.data.length})` : ''}
             </Button>
-            <Button
-              data-cy="new-trip"
-              onClick={() => setIsCreateOpen(true)}
-              leadingIcon={<Plus aria-hidden size={18} />}
-              className="shrink-0"
-            >
-              New Trip
-            </Button>
+            <MyTripsOnboarding userId={user?.id}>
+              <Button
+                data-cy="new-trip"
+                onClick={() => setIsCreateOpen(true)}
+                leadingIcon={<Plus aria-hidden size={18} />}
+                className="shrink-0"
+              >
+                New Trip
+              </Button>
+            </MyTripsOnboarding>
           </div>
         </header>
 
