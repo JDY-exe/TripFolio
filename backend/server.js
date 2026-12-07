@@ -12,6 +12,7 @@ const destinationRoutes = require("./routes/destinationRoutes");
 const publicItineraryRoutes = require("./routes/publicItineraryRoutes");
 const photoRoutes = require("./routes/photoRoutes");
 const ledgerRoutes = require('./routes/ledgerRoutes');
+const adminRoutes = require("./routes/adminRoutes");
 
 const app = express();
 
@@ -37,6 +38,7 @@ app.use("/api/itineraries", publicItineraryRoutes);
 app.use("/event", eventRoutes);
 app.use("/destination", destinationRoutes);
 app.use('/api/ledger', ledgerRoutes);
+app.use("/admin", adminRoutes);
 
 app.get("/", (req, res) => {
   res.send("Backend is running!");

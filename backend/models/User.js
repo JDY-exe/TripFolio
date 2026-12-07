@@ -20,6 +20,19 @@ const userSchema = new mongoose.Schema(
       required: true
     },
 
+    isAdmin: {
+      type: Boolean,
+      default: false,
+      select: false, //This hides it by default want to be lazy and not modify all the routes and test cases
+    },
+
+    onboardingStatus: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+
     profile_picture: {
       type: String,
       required: false

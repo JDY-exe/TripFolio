@@ -23,6 +23,12 @@ interface AddNewEventCardProps {
   onCreated: (event: EventData) => void;
   event?: EventData;
   onClose?: () => void;
+  onboardingActive?: boolean;
+  onboardingStep?: number;
+  onboardingNext?: () => void;
+  onboardingFinish?: () => void;
+  onboardingError?: string | null;
+  onboardingSaving?: boolean;
 }
 
 interface EventDraft {
@@ -76,6 +82,12 @@ const AddNewEventCard = ({
   onCreated,
   event,
   onClose,
+  onboardingActive = false,
+  onboardingStep = 0,
+  onboardingNext,
+  onboardingFinish,
+  onboardingError,
+  onboardingSaving = false,
 }: AddNewEventCardProps) => {
   const { id: tripId } = useParams();
   const queryClient = useQueryClient();
@@ -180,24 +192,24 @@ const AddNewEventCard = ({
       );
       const savedEvent = event
         ? await saveChecked<EventData>(
-            `/event/${event._id}`,
-            createCheckedPatch(
-              {
-                ...snapshot.original!,
-                reservationMade: snapshot.original?.reservationMade ?? false,
-                cost: snapshot.original?.cost ?? 0,
-              },
-              editable,
-              [['address', 'placeId']],
-            ),
-            {},
-            (current, changes) =>
-              snapshot.rebase(current as unknown as EventData, changes),
-          )
+          `/event/${event._id}`,
+          createCheckedPatch(
+            {
+              ...snapshot.original!,
+              reservationMade: snapshot.original?.reservationMade ?? false,
+              cost: snapshot.original?.cost ?? 0,
+            },
+            editable,
+            [['address', 'placeId']],
+          ),
+          {},
+          (current, changes) =>
+            snapshot.rebase(current as unknown as EventData, changes),
+        )
         : await postToApi<EventData>('/event', {
-            itineraryID: itineraryId,
-            ...payload,
-          });
+          itineraryID: itineraryId,
+          ...payload,
+        });
       await queryClient.invalidateQueries({ queryKey: ['reservation-events'] });
       onCreated(savedEvent);
       setIsOpen(false);
@@ -214,12 +226,31 @@ const AddNewEventCard = ({
 
   return (
     <>
-      {!event && (
+      {onboardingActive && onboardingStep === 1 && (
+        <div className="relative z-[50] mb-3 rounded-xl bg-surface p-5 ring-4 ring-primary shadow-xl">
+          <h3 className="text-lg font-semibold text-on-surface">
+            Add an event
+          </h3>
+          <p className="mt-2 text-sm text-on-surface-variant">
+            Add activities, restaurants, and other plans to this day of your trip.
+            Select this button to see how creating an event works.
+          </p>
+        </div>
+      )}{!event && (
         <button
           data-cy={`add-event-${date}`}
           type="button"
-          onClick={() => setIsOpen(true)}
-          className="mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-transparent py-4 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary"
+          onClick={() => {
+            setIsOpen(true);
+
+            if (onboardingActive && onboardingStep === 1) {
+              onboardingNext?.();
+            }
+          }}
+          className={`mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-transparent py-4 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary ${onboardingActive && onboardingStep === 1
+            ? 'relative z-[50] rounded-xl bg-surface ring-4 ring-primary shadow-xl'
+            : ''
+            }`}
         >
           <Plus size={20} />
           <span className="font-medium">Add Event</span>
@@ -255,6 +286,42 @@ const AddNewEventCard = ({
           </>
         }
       >
+        {onboardingActive && onboardingStep === 2 && (
+          <div className="relative z-[50] mb-4 rounded-xl bg-surface p-5 ring-4 ring-primary shadow-xl">
+            <h3 className="text-lg font-semibold text-on-surface">
+              Create an event
+            </h3>
+
+            <p className="mt-2 text-sm text-on-surface-variant">
+              This form lets you add plans to your itinerary. You can choose the
+              event type, give it a title, select a location, and set when the
+              event starts and ends.
+            </p>
+
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-on-surface-variant">
+              <li><strong>Event type:</strong> Choose what kind of event you're adding.</li>
+              <li><strong>Title:</strong> Give your event a name.</li>
+              <li><strong>Location:</strong> Search for or enter where it will happen.</li>
+              <li><strong>Start and end time:</strong> Set how long the event will last.</li>
+            </ul>
+
+            {onboardingError && (
+              <p role="alert" className="mt-3 text-sm text-error">
+                {onboardingError}
+              </p>
+            )}
+
+            <div className="mt-4 flex justify-end">
+              <Button
+                size="sm"
+                disabled={onboardingSaving}
+                onClick={onboardingFinish}
+              >
+                {onboardingSaving ? 'Saving...' : 'Finish'}
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="grid gap-4">
           <label className="grid gap-2 text-sm font-medium">
             Event type

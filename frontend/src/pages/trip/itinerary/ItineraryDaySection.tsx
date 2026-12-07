@@ -18,6 +18,12 @@ interface ItineraryDaySectionProps {
   onDeleteEvent?: (event: EventData) => void;
   onEventSaved?: () => void;
   readOnly?: boolean;
+  onboardingActive?: boolean;
+  onboardingStep?: number;
+  onboardingNext?: () => void;
+  onboardingFinish?: () => void;
+  onboardingError?: string | null;
+  onboardingSaving?: boolean;
 }
 
 /** Displays one trip day, its events, and controls for adding or editing them.
@@ -37,10 +43,17 @@ const ItineraryDaySection = ({
   onDeleteEvent,
   onEventSaved,
   readOnly = false,
+  onboardingActive = false,
+  onboardingStep = 0,
+  onboardingNext,
+  onboardingFinish,
+  onboardingError,
+  onboardingSaving = false,
 }: ItineraryDaySectionProps) => {
   const [eventBeingEdited, setEventBeingEdited] = useState<EventData | null>(
     null,
   );
+
   const day = new Date(`${date}T00:00:00Z`);
   const month = day.toLocaleDateString('en-US', {
     timeZone: 'UTC',
@@ -61,6 +74,23 @@ const ItineraryDaySection = ({
           : 'mb-8 border-b border-outline-variant/40 pb-8 last:mb-0 last:border-b-0 last:pb-0'
       }
     >
+      {onboardingActive && onboardingStep === 0 && dayNumber === 1 && (
+        <div className="relative z-[50] mb-4 rounded-xl bg-surface p-5 ring-4 ring-primary shadow-xl">
+          <Text as="h3" variant="title">
+            Your trip calendar
+          </Text>
+          <Text color="muted" className="mt-2">
+            These sections represent each day of your trip, from your start date
+            through your end date. You can organize your plans and events under
+            the day they belong to.
+          </Text>
+          <div className="mt-4 flex justify-end">
+            <button onClick={onboardingNext}>
+              Next
+            </button>
+          </div>
+        </div>
+      )}
       <div className="flex items-start gap-4">
         <button
           data-cy={`day-toggle-${date}`}
@@ -132,6 +162,12 @@ const ItineraryDaySection = ({
           endDate={endDate}
           date={date}
           onCreated={() => onEventSaved?.()}
+          onboardingActive={onboardingActive && dayNumber === 1}
+          onboardingStep={onboardingStep}
+          onboardingNext={onboardingNext}
+          onboardingFinish={onboardingFinish}
+          onboardingError={onboardingError}
+          onboardingSaving={onboardingSaving}
         />
       )}
     </section>

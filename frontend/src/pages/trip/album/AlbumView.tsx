@@ -14,6 +14,13 @@ import { useAlbumEditing } from './useAlbumEditing';
 import { hasPhotoLocation, type AlbumFilter } from './atlas/atlasGrouping';
 import { groupPhotosByTakenDate } from './photoDates';
 import HighlightsModal from './collage/HighlightsModal';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getApiErrorMessage,
+  getFromApi,
+  patchToApi,
+} from '../../../utils/api';
+import { useAuth } from '../../../contexts/AuthContext';
 
 /**
  * Composes album browsing, batch-edit controls, uploads, and the fixed map workspace.
@@ -58,6 +65,47 @@ const AlbumView = ({ readOnly = false }: { readOnly?: boolean }) => {
   );
   const atlasActive = desktop || mobileTab === 'map' || Boolean(activeFilter);
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = album;
+  const ALBUM_MASK = 1 << 4;
+
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+
+  const onboarding = useQuery({
+    queryKey: ['onboarding-status', user?.id],
+    queryFn: () => getFromApi<{ status: number }>('/users/onboarding'),
+    enabled: Boolean(user?.id) && !readOnly,
+  });
+
+  const onboardingCompleted =
+    onboarding.data?.status !== undefined &&
+    (onboarding.data.status & ALBUM_MASK) === ALBUM_MASK;
+
+  const onboardingOpen =
+    Boolean(user?.id) &&
+    !readOnly &&
+    !onboarding.isPending &&
+    !onboarding.isError &&
+    onboarding.data !== undefined &&
+    !onboardingCompleted;
+
+  const completeOnboarding = useMutation({
+    mutationFn: () =>
+      patchToApi<{ status: number }, { mask: number }>(
+        '/users/onboarding',
+        { mask: ALBUM_MASK },
+      ),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['onboarding-status', user?.id], result);
+      setOnboardingError(null);
+    },
+    onError: (error) => {
+      setOnboardingError(
+        getApiErrorMessage(error, 'Failed to save tutorial progress.'),
+      );
+    },
+  });
 
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1024px)');
@@ -321,6 +369,56 @@ const AlbumView = ({ readOnly = false }: { readOnly?: boolean }) => {
         open={recapTripId === id}
         onClose={() => setRecapTripId(undefined)}
       />
+      {onboardingOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="album-onboarding-title"
+            className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-2xl"
+          >
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Images size={26} />
+            </div>
+
+            <h2
+              id="album-onboarding-title"
+              className="text-xl font-semibold text-on-surface"
+            >
+              Your trip album
+            </h2>
+
+            <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
+              This is where you can upload and view all the photos from your trip.
+              Keep your memories organized in one place and browse through the
+              pictures you've shared.
+            </p>
+
+            <p className="mt-3 text-sm leading-relaxed text-on-surface-variant">
+              Photos containing GPS location information will also appear on the
+              map, letting you see where your memories were captured!
+            </p>
+
+            {onboardingError && (
+              <p role="alert" className="mt-3 text-sm text-error">
+                {onboardingError}
+              </p>
+            )}
+
+            <div className="mt-6 flex justify-end">
+              <Button
+                disabled={completeOnboarding.isPending}
+                onClick={() => completeOnboarding.mutate()}
+              >
+                {completeOnboarding.isPending ? 'Saving...' : 'Got it'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

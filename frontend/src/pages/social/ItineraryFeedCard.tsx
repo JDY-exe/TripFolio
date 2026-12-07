@@ -1,4 +1,4 @@
-import { CalendarDays, UsersRound, ArrowBigUp, ArrowBigDown } from 'lucide-react';
+import { CalendarDays, UsersRound, ArrowBigUp, ArrowBigDown, ShieldOff } from 'lucide-react';
 import { Link } from 'react-router';
 import { useEffect, useState } from 'react';
 import { Text } from '../../components/common';
@@ -24,7 +24,7 @@ const formatTripDateRange = (startDate: string, endDate: string): string =>
  * @param props - Public trip, itinerary, owner, and feed ranking data.
  * @returns A keyboard-accessible itinerary feed card.
  */
-const ItineraryFeedCard = ({ item }: { item: PublicItineraryFeedItem }) => {
+const ItineraryFeedCard = ({ item, isAdmin }: { item: PublicItineraryFeedItem, isAdmin: boolean; }) => {
   const ownerName = item.owner?.username ?? 'Traveler';
   const coverPath = `/api/itineraries/${item.tripId}/cover`;
   const [coverImage, setCoverImage] = useState<{
@@ -63,6 +63,33 @@ const ItineraryFeedCard = ({ item }: { item: PublicItineraryFeedItem }) => {
       setVoting(false);
     }
   };
+  const [isHidden, setIsHidden] = useState(false);
+  const [hiding, setHiding] = useState(false);
+  const [hideError, setHideError] = useState(false);
+  const handleHideTrip = async () => {
+    if (hiding || !isAdmin) return;
+
+    setHiding(true);
+    setHideError(false);
+
+    try {
+      await patchToApi<{
+        message: string;
+        trip: {
+          _id: string;
+          name: string;
+          isPublic: boolean;
+        };
+      }>(`/admin/trips/${item.tripId}/make-private`, {});
+
+      setIsHidden(true);
+    } catch (error) {
+      console.error('Failed to hide public trip:', error);
+      setHideError(true);
+    } finally {
+      setHiding(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -90,6 +117,7 @@ const ItineraryFeedCard = ({ item }: { item: PublicItineraryFeedItem }) => {
   }, [coverPath]);
 
   const coverUrl = coverImage?.path === coverPath ? coverImage.url : undefined;
+  if (isHidden) return null;
 
   return (
     <article className="overflow-hidden rounded-panel border border-outline-variant/70 bg-surface-container-low text-on-surface shadow-sm transition-[background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:bg-surface-container hover:shadow-md motion-reduce:transition-none">
@@ -177,7 +205,25 @@ const ItineraryFeedCard = ({ item }: { item: PublicItineraryFeedItem }) => {
         <Text as="span" variant="caption" color="muted">
           {formatTripDateRange(item.tripStartDate, item.tripEndDate)}
         </Text>
-
+        {isAdmin && (
+          <button
+            type="button"
+            disabled={hiding}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              void handleHideTrip();
+            }}
+            title="Hide this public trip"
+            className="mr-2 inline-flex items-center gap-1.5 rounded-full
+      border border-error/40 px-3 py-1.5 text-xs font-medium
+      text-error transition-colors hover:bg-error/10
+      disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <ShieldOff size={15} />
+            {hiding ? 'Hiding...' : 'Hide Trip'}
+          </button>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -226,6 +272,15 @@ const ItineraryFeedCard = ({ item }: { item: PublicItineraryFeedItem }) => {
               className={hasDownvoted ? 'text-error' : ''}
             />
           </button>
+          {hideError && (
+            <Text
+              as="span"
+              variant="caption"
+              color="muted"
+            >
+              Failed to hide trip. Please try again.
+            </Text>
+          )}
         </div>
       </div>
     </article >

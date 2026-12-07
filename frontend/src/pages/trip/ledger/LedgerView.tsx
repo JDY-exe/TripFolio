@@ -21,6 +21,14 @@ import BalancesModal from './BalancesModal';
 import ExpenseList from './ExpenseList';
 import AddExpenseModal from './AddExpenseModal';
 import EditExpenseModal from './EditExpenseModal';
+import {
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query';
+import {
+  getFromApi,
+  patchToApi,
+} from '../../../utils/api';
 
 /** Presents expenses and settlements, with shared modal actions for editable trips.
  * @param props - Read-only and archived states supplied by the trip page.
@@ -99,6 +107,45 @@ const LedgerView = ({
     );
 
   const travelers = trip?.travelers ?? [];
+  const LEDGER_MASK = 1 << 5;
+
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+
+  const onboarding = useQuery({
+    queryKey: ['onboarding-status', user?.id],
+    queryFn: () => getFromApi<{ status: number }>('/users/onboarding'),
+    enabled: Boolean(user?.id) && !readOnly && !archived,
+  });
+
+  const onboardingCompleted =
+    onboarding.data?.status !== undefined &&
+    (onboarding.data.status & LEDGER_MASK) === LEDGER_MASK;
+
+  const onboardingOpen =
+    Boolean(user?.id) &&
+    !readOnly &&
+    !archived &&
+    !onboarding.isPending &&
+    !onboarding.isError &&
+    onboarding.data !== undefined &&
+    !onboardingCompleted;
+
+  const completeOnboarding = useMutation({
+    mutationFn: () =>
+      patchToApi<{ status: number }, { mask: number }>(
+        '/users/onboarding',
+        { mask: LEDGER_MASK },
+      ),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['onboarding-status', user?.id], result);
+      setOnboardingError(null);
+    },
+    onError: (error) => {
+      setOnboardingError(
+        getApiErrorMessage(error, 'Failed to save tutorial progress.'),
+      );
+    },
+  });
 
   return (
     <>
@@ -239,6 +286,54 @@ const LedgerView = ({
           travelers={travelers}
           onClose={() => setExpenseToEdit(null)}
         />
+      )}
+      {onboardingOpen && (
+        <Modal
+          open={onboardingOpen}
+          title="Your trip ledger"
+          onClose={() => completeOnboarding.mutate()}
+          dismissDisabled={completeOnboarding.isPending}
+          footer={(requestClose) => (
+            <Button
+              disabled={completeOnboarding.isPending}
+              onClick={requestClose}
+            >
+              {completeOnboarding.isPending ? 'Saving...' : 'Got it'}
+            </Button>
+          )}
+        >
+          <div className="space-y-3">
+            <Text>
+              Keep track of your group's spending throughout the trip using the
+              Ledger.
+            </Text>
+
+            <ul className="list-disc space-y-2 pl-5 text-sm text-on-surface-variant">
+              <li>
+                <strong>Add expenses:</strong> Record purchases and specify who paid and who
+                participated.
+              </li>
+              <li>
+                <strong>Set a budget:</strong> Establish a trip budget and monitor your spending.
+              </li>
+              <li>
+                <strong>Track balances:</strong> View a running ledger showing who owes money
+                and who is owed money.
+              </li>
+            </ul>
+
+            <Text>
+              The ledger automatically calculates everyone's balances as expenses
+              are added, making it easier to settle up with your travel group.
+            </Text>
+
+            {onboardingError && (
+              <Text color="error" role="alert">
+                {onboardingError}
+              </Text>
+            )}
+          </div>
+        </Modal>
       )}
     </>
   );
