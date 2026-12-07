@@ -8,6 +8,7 @@ describe('getTopLevelNavValue', () => {
   it.each([
     ['/my-trips', '/my-trips'],
     ['/my-trips/archive', '/my-trips'],
+    ['/archived-trips', '/archived-trips'],
     ['/profile', '/profile'],
   ])('maps %s to %s', (pathname, expected) => {
     expect(getTopLevelNavValue(pathname)).toBe(expected);
@@ -27,6 +28,7 @@ describe('trip navigation', () => {
       'itinerary',
       'ledger',
       'logistics',
+      'polls',
       'album',
     ]);
   });

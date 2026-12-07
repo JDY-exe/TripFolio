@@ -1,9 +1,11 @@
 import {
+  Archive,
   CalendarDays,
   CircleDollarSign,
   Globe2,
   Images,
   Luggage,
+  ListChecks,
   Settings,
   Truck,
   UserRound,
@@ -12,12 +14,13 @@ import type { BottomNavItem } from './BottomNav';
 
 /** Sections displayed within a selected trip without changing the route. */
 export type TripSection =
-  'itinerary' | 'ledger' | 'logistics' | 'album' | 'settings';
+  'itinerary' | 'ledger' | 'logistics' | 'album' | 'polls' | 'settings';
 
 /** Top-level application destinations displayed in the default bottom nav. */
 export const topLevelNavItems = [
   { value: '/social', label: 'Social', icon: Globe2 },
   { value: '/my-trips', label: 'My Trips', icon: Luggage },
+  { value: '/archived-trips', label: 'Archived', icon: Archive },
   { value: '/profile', label: 'Profile', icon: UserRound },
 ] as const satisfies readonly BottomNavItem[];
 
@@ -27,6 +30,7 @@ export const tripNavItems = [
   { value: 'itinerary', label: 'Itinerary', icon: CalendarDays },
   { value: 'ledger', label: 'Ledger', icon: CircleDollarSign },
   { value: 'logistics', label: 'Logistics', icon: Truck },
+  { value: 'polls', label: 'Polls', icon: ListChecks },
   { value: 'album', label: 'Album', icon: Images },
 ] as const satisfies readonly BottomNavItem[];
 

@@ -28,6 +28,7 @@ const { MAX_TRIP_PICTURE_SIZE_BYTES } = require("../utils/tripMedia");
 const authenticateToken = require("../middleware/authenticateToken");
 const essentialsRoutes = require('./essentialsRoutes');
 const tripStatsController = require('../controllers/tripStatsController');
+const pollController = require('../controllers/pollController');
 
 const upload = multer({
 	storage: multer.memoryStorage(),
@@ -63,6 +64,11 @@ router.get('/user/invites', getTripInvitations);
 router.patch('/:id/invites/accept', acceptTripInvitation);
 router.patch('/:id/invites/reject', rejectTripInvitation);
 router.patch('/:id/members/:userId/role', updateTripMemberRole);
+router.get('/:id/polls', pollController.getTripPolls);
+router.post('/:id/polls', pollController.createTripPoll);
+router.patch('/:id/polls/:pollId', pollController.updateTripPoll);
+router.patch('/:id/polls/:pollId/close', pollController.closeTripPoll);
+router.post('/:id/polls/:pollId/vote', pollController.submitPollVote);
 router.get('/:id', getTrip);
 router.patch('/:id/visibility', updateTripVisibility);
 router.patch('/:id/profile_picture', parseTripPicture, updateTripProfilePicture);

@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Reservation = require("./Reservation");
 const TripInvitation = require("./TripInvitation");
+const Poll = require("./Poll");
 
 const tripSchema = new mongoose.Schema({
   ownerId: {
@@ -126,6 +127,7 @@ tripSchema.post('findOneAndDelete', async function(deleted) {
 
   // Delete reservations linked to this trip.
   await Reservation.deleteMany({ trip: tripId }, { session });
+  await Poll.deleteMany({ tripId }, { session });
   await TripInvitation.deleteMany({ trip: tripId }, { session });
   await mongoose.models.ArchivedItineraryNote?.deleteMany({ tripId }, { session });
 })
