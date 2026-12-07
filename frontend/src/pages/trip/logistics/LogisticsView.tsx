@@ -15,6 +15,12 @@ import FlightsSection from './flights/FlightsSection';
 import LogisticsChapterNav from './LogisticsChapterNav';
 import RentalCarReservationForm from './rentals/RentalCarReservationForm';
 import RentalCarsSection from './rentals/RentalCarsSection';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  getFromApi,
+  patchToApi,
+} from '../../../utils/api';
 
 /**
  * Displays trip reservations by category and manages reservation actions.
@@ -74,6 +80,46 @@ const LogisticsView = ({ readOnly = false }: { readOnly?: boolean }) => {
       });
     }
   };
+  const LOGISTICS_MASK = 1 << 3;
+
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+
+  const onboarding = useQuery({
+    queryKey: ['onboarding-status', user?.id],
+    queryFn: () => getFromApi<{ status: number }>('/users/onboarding'),
+    enabled: Boolean(user?.id) && !readOnly,
+  });
+
+  const onboardingCompleted =
+    onboarding.data?.status !== undefined &&
+    (onboarding.data.status & LOGISTICS_MASK) === LOGISTICS_MASK;
+
+  const onboardingOpen =
+    Boolean(user?.id) &&
+    !readOnly &&
+    !onboarding.isPending &&
+    !onboarding.isError &&
+    onboarding.data !== undefined &&
+    !onboardingCompleted;
+
+  const completeOnboarding = useMutation({
+    mutationFn: () =>
+      patchToApi<{ status: number }, { mask: number }>(
+        '/users/onboarding',
+        { mask: LOGISTICS_MASK },
+      ),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['onboarding-status', user?.id], result);
+      setOnboardingError(null);
+    },
+    onError: (error) => {
+      setOnboardingError(
+        getApiErrorMessage(error, 'Failed to save tutorial progress.'),
+      );
+    },
+  });
 
   if (!tripId) return <Text>Trip not found.</Text>;
 
@@ -218,6 +264,47 @@ const LogisticsView = ({ readOnly = false }: { readOnly?: boolean }) => {
             onClose={closeEditing}
           />
         )}
+      {onboardingOpen && (
+        <Modal
+          open={onboardingOpen}
+          title="Your trip logistics"
+          onClose={() => completeOnboarding.mutate()}
+          dismissDisabled={completeOnboarding.isPending}
+          footer={(requestClose) => (
+            <Button
+              disabled={completeOnboarding.isPending}
+              onClick={requestClose}
+            >
+              {completeOnboarding.isPending ? 'Saving...' : 'Got it'}
+            </Button>
+          )}
+        >
+          <div className="space-y-3">
+            <Text>
+              This is where you can organize and keep track of the important
+              logistics for your trip, including:
+            </Text>
+
+            <ul className="list-disc space-y-1 pl-5 text-sm text-on-surface-variant">
+              <li>Flights and flight details</li>
+              <li>Accommodations and hotel reservations</li>
+              <li>Rental cars and transportation</li>
+            </ul>
+
+            <Text>
+              Whenever you create a reservation here, a corresponding event is
+              automatically added to your itinerary. This keeps your travel plans
+              and schedule connected in one place.
+            </Text>
+
+            {onboardingError && (
+              <Text color="error" role="alert">
+                {onboardingError}
+              </Text>
+            )}
+          </div>
+        </Modal>
+      )}
     </section>
   );
 };

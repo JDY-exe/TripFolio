@@ -19,6 +19,8 @@ import { getItineraryDays } from './itineraryDays';
 import PublicTripShare from './reading/PublicTripShare';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { TripEssentialsBoard } from './essentialsBoard/TripEssentialsBoard';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { patchToApi, getFromApi } from '../../../utils/api';
 
 /** Loads and displays the trip itinerary and event cards.
  * @param props - Whether editing controls should be hidden.
@@ -57,6 +59,49 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
       ? getItineraryDays(itinerary.startDate, itinerary.endDate)
       : [];
   }, [itinerary]);
+  const ITINERARY_MASK = 1 << 2;
+  const [onboardingStep, setOnboardingStep] = useState(0);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+  const onboarding = useQuery({
+    queryKey: ['onboarding-status', user?.id],
+    queryFn: () => getFromApi<{ status: number }>('/users/onboarding'),
+    enabled: Boolean(user?.id) && !readOnly,
+  });
+  const onboardingStatus = onboarding.data?.status;
+  const itineraryCompleted =
+    onboardingStatus !== undefined &&
+    (onboardingStatus & ITINERARY_MASK) === ITINERARY_MASK;
+  const onboardingActive =
+    Boolean(user?.id) &&
+    !readOnly &&
+    !onboarding.isPending &&
+    !onboarding.isError &&
+    onboardingStatus !== undefined &&
+    !itineraryCompleted;
+  const completeOnboarding = useMutation({
+    mutationFn: () =>
+      patchToApi<{ status: number }, { mask: number }>(
+        '/users/onboarding',
+        { mask: ITINERARY_MASK },
+      ),
+    onSuccess: (result) => {
+      queryClient.setQueryData(['onboarding-status', user?.id], result);
+      setOnboardingError(null);
+      setOnboardingStep(0);
+    },
+    onError: (error) => {
+      setOnboardingError(
+        getApiErrorMessage(
+          error,
+          'Failed to save tutorial progress. Please try again.',
+        ),
+      );
+    },
+  });
+  const finishOnboarding = () => {
+    completeOnboarding.mutate();
+  };
+
   // Dynamic Jump Pill Logic
   const [pillState, setPillState] = useState({
     show: false,
@@ -170,10 +215,10 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
       // Update state only if values changed to prevent unnecessary re-renders
       setPillState((prev) =>
         prev.show !== newState.show ||
-        prev.position !== newState.position ||
-        prev.label !== newState.label ||
-        prev.icon !== newState.icon ||
-        prev.targetDayNumber !== newState.targetDayNumber
+          prev.position !== newState.position ||
+          prev.label !== newState.label ||
+          prev.icon !== newState.icon ||
+          prev.targetDayNumber !== newState.targetDayNumber
           ? newState
           : prev,
       );
@@ -341,6 +386,12 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
                     queryKey: eventsQueryKey(itinerary._id),
                   })
                 }
+                onboardingActive={onboardingActive}
+                onboardingStep={onboardingStep}
+                onboardingNext={() => setOnboardingStep((step) => step + 1)}
+                onboardingFinish={finishOnboarding}
+                onboardingError={onboardingError}
+                onboardingSaving={completeOnboarding.isPending}
               />
             </div>
           ))}
