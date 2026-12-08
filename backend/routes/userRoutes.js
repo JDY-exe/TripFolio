@@ -476,6 +476,14 @@ router.patch("/friends/accept", authenticateToken, async (req, res) => {
 
 router.get("/onboarding", authenticateToken, async (req, res) => {
     try {
+        const mask = req.query.mask !== undefined
+            ? Number(req.query.mask)
+            : null;
+        if (mask !== null && (!Number.isSafeInteger(mask) || mask <= 0)) {
+            return res.status(400).json({
+                message: 'Invalid onboarding mask',
+            });
+        }
         const user = await User.findById(req.user.id)
             .select('onboardingStatus');
 
@@ -484,32 +492,17 @@ router.get("/onboarding", authenticateToken, async (req, res) => {
                 message: 'User not found',
             });
         }
-
         const status = user.onboardingStatus ?? 0;
-
-        // Optional mask to check whether onboarding is complete
-        const mask = req.query.mask !== undefined
-            ? Number(req.query.mask)
-            : null;
-
         if (mask !== null) {
-            if (!Number.isSafeInteger(mask) || mask <= 0) {
-                return res.status(400).json({
-                    message: 'Invalid onboarding mask',
-                });
-            }
-
             return res.status(200).json({
                 status,
                 mask,
                 completed: (status & mask) === mask,
             });
         }
-
         return res.status(200).json({
             status,
         });
-
     } catch (error) {
         console.error('Error retrieving onboarding status:', error);
         return res.status(500).json({
