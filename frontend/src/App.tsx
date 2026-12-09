@@ -28,6 +28,7 @@ import SocialFeed from './pages/social/SocialFeed';
 import Trip from './pages/trip/Trip';
 import { AuthStatus } from './types/auth';
 import Admin from './pages/admin/admin';
+import RequireAdmin from './components/RequireAdmin';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,7 +80,9 @@ const AppContent = () => {
             <Route path="trip/archived/:id" element={<Trip archived />} />
             <Route path="trip/:id" element={<Trip />} />
             <Route path="archived-trips" element={<ArchivedTrips />} />
-             <Route path="admin" element={<Admin />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="admin" element={<Admin />} />
+            </Route>
             <Route path="*" element={<Navigate to="/my-trips" replace />} />
           </Route>
         </Routes>
