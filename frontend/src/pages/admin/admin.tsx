@@ -11,6 +11,7 @@ type ModalType = "elevate" | "delete" | 'public-trips' | null;
 export default function Admin() {
   const [activeModal, setActiveModal] = useState<ModalType>(null);
 
+
   return (
     <div className="min-h-screen bg-surface text-on-surface p-6 md:p-10">
       <div className="mx-auto max-w-5xl">
