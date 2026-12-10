@@ -1,4 +1,5 @@
 import {
+  CalendarCheck,
   ChevronDown,
   Clock3,
   MapPin,
@@ -144,6 +145,16 @@ const EventCard = ({
             {(event.eventType !== 'activity' || Boolean(onViewPollResults)) && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <EventTypeBadge event={event} />
+                {event.eventType === 'restaurant' &&
+                  Boolean(event.reservationMade) && (
+                    <span
+                      data-cy="event-reservation-badge"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-primary-container px-2.5 py-1 text-xs font-medium text-on-primary-container"
+                    >
+                      <CalendarCheck aria-hidden size={14} />
+                      Reservation made
+                    </span>
+                  )}
                 {onViewPollResults && (
                   <button
                     type="button"
@@ -182,18 +193,6 @@ const EventCard = ({
                 <span className="font-semibold text-primary">Cost:</span>$
                 {event.cost?.toFixed(2)}
               </Text>
-            )}
-
-            {event.eventType === 'restaurant' && (
-              <label className="mt-3 flex items-center gap-2 text-sm text-on-surface-variant">
-                <input
-                  type="checkbox"
-                  checked={event.reservationMade ?? false}
-                  disabled
-                  className="h-4 w-4 cursor-pointer accent-primary"
-                />
-                <span>Reservation made</span>
-              </label>
             )}
           </div>
           {!readOnly && event.reservation && tripId && (

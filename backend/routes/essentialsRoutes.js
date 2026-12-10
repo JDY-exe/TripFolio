@@ -1,13 +1,17 @@
 const express = require("express");
 const router = express.Router({ mergeParams: true }); 
+const fs = require('fs');
 const multer = require('multer');
 const essentialsController = require('../controllers/essentialsController');
 const authenticateToken = require('../middleware/authenticateToken');
 const path = require('path');
 
+const uploadDir = path.join(__dirname, '..', 'uploads', 'essentials');
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, 'uploads/essentials/');
+    fs.mkdirSync(uploadDir, { recursive: true });
+    cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
