@@ -111,45 +111,10 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
   // Dynamic Jump Pill Logic
   const [pillState, setPillState] = useState({
     show: false,
-    position: 'bottom', // 'top' | 'bottom'
     label: 'Today',
     icon: 'down', // 'up' | 'down'
     targetDayNumber: 1,
   });
-  // Track the exact screen coordinates of the column
-  const [columnRect, setColumnRect] = useState({ left: 0, width: 0 });
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const updateColumnPosition = () => {
-      if (isMounted && itineraryColumn.current) {
-        const rect = itineraryColumn.current.getBoundingClientRect();
-
-        // Update state if the values actually changed to prevent infinite loops
-        setColumnRect((prev) =>
-          prev.left === rect.left && prev.width === rect.width
-            ? prev
-            : { left: rect.left, width: rect.width },
-        );
-      }
-    };
-
-    const resizeObserver = new ResizeObserver(() => {
-      updateColumnPosition();
-    });
-
-    if (itineraryColumn.current) {
-      resizeObserver.observe(itineraryColumn.current);
-    }
-
-    updateColumnPosition();
-
-    return () => {
-      isMounted = false;
-      resizeObserver.disconnect();
-    };
-  }, [days]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -161,7 +126,6 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
       const newState = {
         show: true,
-        position: 'bottom',
         label: 'Today',
         icon: 'down',
         targetDayNumber: 1,
@@ -179,11 +143,9 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
           if (rect.top > window.innerHeight - 100) {
             // Today is below the current viewport
-            newState.position = 'bottom';
             newState.icon = 'down';
           } else if (rect.bottom < 100) {
             // Today is above the current viewport
-            newState.position = 'top';
             newState.icon = 'up';
           } else {
             // Today is currently visible on screen
@@ -199,7 +161,6 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
 
         if (isScrolledPastHalf) {
           // Scrolled past halfway, point back to the top
-          newState.position = 'top';
           newState.icon = 'up';
           newState.label = 'Top';
           newState.targetDayNumber = 1;
@@ -208,7 +169,6 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
           if (scrollY < 100) newState.show = false;
         } else {
           // Scrolled near the top, point to the bottom
-          newState.position = 'bottom';
           newState.icon = 'down';
           newState.label = 'Bottom';
           newState.targetDayNumber = days.length;
@@ -231,7 +191,6 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
       // Update state only if values changed to prevent unnecessary re-renders
       setPillState((prev) =>
         prev.show !== newState.show ||
-        prev.position !== newState.position ||
         prev.label !== newState.label ||
         prev.icon !== newState.icon ||
         prev.targetDayNumber !== newState.targetDayNumber
@@ -322,27 +281,18 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
         aria-labelledby="itinerary-heading"
         className="min-w-0 text-on-surface"
       >
-        {/* Column-Constrained Dynamic Contextual Pill */}
-        {!readOnly && pillState.show && columnRect.width > 0 && (
-          <div
-            className="fixed z-50 flex justify-center pointer-events-none transition-all duration-300"
-            style={{
-              left: `${columnRect.left}px`,
-              width: `${columnRect.width}px`,
-              // Adjust '3rem' (top) or '9rem' (bottom) here if you want to tweak the fixed height
-              top:
-                pillState.position === 'top' ? '2rem' : 'calc(100dvh - 8rem)',
-            }}
+        {/* Fixed bottom-left margin jump button */}
+        {!readOnly && pillState.show && (
+          <button
+            type="button"
+            data-cy="itinerary-jump-button"
+            onClick={handleJumpClick}
+            className="fixed bottom-24 left-4 z-30 flex cursor-pointer items-center gap-2 rounded-full bg-primary/90 px-4 py-2 text-sm font-medium text-on-primary shadow-raised ring-1 ring-white/20 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:bottom-6 sm:left-6"
           >
-            <button
-              onClick={handleJumpClick}
-              className="pointer-events-auto flex items-center gap-2 rounded-full bg-primary/90 px-4 py-2 text-sm font-medium text-on-primary shadow-lg ring-1 ring-white/20 backdrop-blur-sm transition-transform hover:scale-105 hover:bg-primary"
-            >
-              {pillState.icon === 'up' && <ArrowUp size={16} />}
-              {pillState.icon !== 'up' && <ArrowDown size={16} />}
-              <span>{pillState.label}</span>
-            </button>
-          </div>
+            {pillState.icon === 'up' && <ArrowUp aria-hidden size={16} />}
+            {pillState.icon !== 'up' && <ArrowDown aria-hidden size={16} />}
+            <span>{pillState.label}</span>
+          </button>
         )}
         <header className="mb-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
           <Text

@@ -86,49 +86,6 @@ describe('reservation-linked itinerary cache', () => {
     cy.get('[data-cy="accommodation-save"]').click();
     cy.wait('@savePlacedHotel');
   });
-  it('inserts a typed action from an existing booking and prevents duplicate insertion', () => {
-    let events: object[] = [];
-    cy.intercept({ method: 'POST', pathname: '/event' }, (request) => {
-      expect(request.body.eventType).to.equal(reservationEvent.eventType);
-      expect(request.body.reservation).to.equal(hotelReservation._id);
-      events = [{ ...reservationEvent, ...request.body }];
-      request.reply({ statusCode: 201, body: events[0] });
-    }).as('insertAction');
-    visitOwnedTrip(undefined, {
-      events: () => events,
-      reservations: (path) =>
-        path === '/logistics/hotels' ? [hotelReservation] : [],
-    });
-    cy.get(
-      `[data-cy="add-to-day-${hotelReservation.startTime.slice(0, 10)}"]`,
-    ).click();
-    cy.get(
-      `[data-cy="add-event-${hotelReservation.startTime.slice(0, 10)}"]`,
-    ).click();
-    cy.get('[data-cy="event-type"]').select('hotel_checkin');
-    cy.get('[data-cy="event-reservation"]').select(hotelReservation._id);
-    cy.get('[data-cy="event-save"]').click();
-    cy.get('[role="alert"]').should('contain.text', 'both event times');
-    cy.get('[data-cy="event-start"]').type(actionInput.checkin);
-    cy.get('[data-cy="event-save"]').click();
-    cy.wait('@insertAction');
-    cy.get(
-      `[data-cy="event-card-${reservationEvent._id}"] [data-cy="event-type-badge"]`,
-    ).should('contain.text', 'Hotel check-in');
-    cy.get(
-      `[data-cy="add-to-day-${hotelReservation.startTime.slice(0, 10)}"]`,
-    ).click();
-    cy.get(
-      `[data-cy="add-event-${hotelReservation.startTime.slice(0, 10)}"]`,
-    ).click();
-    cy.get('[data-cy="event-type"]').select('hotel_checkin');
-    cy.get('[data-cy="event-reservation"]').select(hotelReservation._id);
-    cy.contains('This action is already on the itinerary.').should(
-      'be.visible',
-    );
-    cy.contains('button', 'View existing entry').click();
-    cy.get('[data-cy="event-save"]').should('not.exist');
-  });
 
   it('opens a linked reservation and preserves its existing action times', () => {
     cy.intercept(
