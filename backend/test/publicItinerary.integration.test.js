@@ -211,11 +211,22 @@ test("public itinerary endpoints expose only public read data", async (t) => {
       let: { itineraryId: "$itinerary._id" },
       pipeline: [
         { $match: { $expr: { $eq: ["$itineraryID", "$$itineraryId"] } } },
-        { $limit: 1 },
+        { $project: { _id: 1, placeLocation: 1 } },
       ],
       as: "itineraryEvents",
     },
   });
+  assert.equal(
+    feedPipeline[10].$project.itineraryLocations,
+    "$itineraryEvents.placeLocation",
+  );
+  assert.equal(feedPipeline[10].$project.location, undefined);
+  assert.equal(feed.items[0].location, "");
+  assert.deepEqual(feedPipeline[10].$project.archived, { $ifNull: ["$archived", false] });
+  assert.deepEqual(feedPipeline[10].$project.hasCover, {
+    $ne: [{ $ifNull: ["$profilePictureId", null] }, null],
+  });
+  assert.deepEqual(feedPipeline[10].$project.eventCount, { $size: "$itineraryEvents" });
   assert.equal(
     feedPipeline[10].$project.itinerary.title.$cond[0].$and[0].$eq[1],
     "Blank Itinerary",

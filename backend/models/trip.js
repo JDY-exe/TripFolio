@@ -72,10 +72,6 @@ const tripSchema = new mongoose.Schema({
       ref: "Reservation"
     }
   ],
-  location: {
-    type: String,
-    required: [true, "Location is required"]
-  },
   archived: {
     type: Boolean,
     default: false,

@@ -46,3 +46,17 @@ test("place photos return image and attribution without exposing API credentials
   assert.ok(!JSON.stringify(result).includes("photo-test-key"));
   assert.equal(calls, 2);
 });
+
+test("place photo lookups surface upstream 429 quota errors instead of 502", async (t) => {
+  const originalKey = process.env.GOOGLE_API_KEY;
+  process.env.GOOGLE_API_KEY = "photo-test-key";
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.GOOGLE_API_KEY;
+    else process.env.GOOGLE_API_KEY = originalKey;
+  });
+  t.mock.method(global, "fetch", async () => ({ ok: false, status: 429 }));
+  await assert.rejects(
+    () => getPlacePhoto("places/cafe"),
+    (error) => error.status === 429 && /quota/i.test(error.message),
+  );
+});

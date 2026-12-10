@@ -1,76 +1,160 @@
+import { ArrowUp, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   Button,
-  LoadingIndicator,
+  displayAlert,
+  IconButton,
+  Modal,
   Text,
-  TextField,
 } from '../../components/common';
 import ErrorDisplay from '../../components/common/ErrorDisplay/ErrorDisplay';
 import { useAuth } from '../../contexts/AuthContext';
-import { usePublicItineraryFeed } from '../../queries/itineraries';
+import {
+  type FeedScope,
+  type FeedSort,
+  type PublicItineraryFeedItem,
+  useAdminStatus,
+  useHidePublicTrip,
+  usePublicItineraryFeed,
+  useVotePublicItinerary,
+} from '../../queries/itineraries';
+import { getApiErrorMessage } from '../../utils/api';
+import FeedCardSkeleton from './FeedCardSkeleton';
+import FeedEmptyState from './FeedEmptyState';
+import FeedToolbar from './FeedToolbar';
 import ItineraryFeedCard from './ItineraryFeedCard';
-import { getFromApi } from '../../utils/api';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Modal } from '../../components/common';
-import { patchToApi, getApiErrorMessage } from '../../utils/api';
-import { Search } from 'lucide-react';
+import {
+  CardOnboardingCallout,
+  SearchOnboardingPopover,
+  SocialFeedOnboardingBackdrop,
+  SocialFeedWelcomeModal,
+} from './SocialFeedOnboarding';
+import { useSocialOnboarding } from './useSocialOnboarding';
 
-/** Displays a paginated, vertically scrollable feed of public itineraries.
- * @returns The Social page with loading, retry, empty, and pagination states.
+const BACK_TO_TOP_SCROLL_THRESHOLD = 600;
+
+/**
+ * Displays a paginated, vertically scrollable social feed of public itineraries
+ * with sticky location search, deterministic audience and sort controls,
+ * optimistic voting, skeleton loading, and admin moderation.
+ *
+ * @returns The Global Feed page with loading, error, empty, and pagination states.
  */
 const SocialFeed = () => {
   const { user } = useAuth();
   const sentinelRef = useRef<HTMLDivElement>(null);
+
+  const [locationInput, setLocationInput] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
+  const [scope, setScope] = useState<FeedScope>('all');
+  const [sort, setSort] = useState<FeedSort>('top');
+  const [showBackToTop, setShowBackToTop] = useState(false);
+  const [pendingVoteTripId, setPendingVoteTripId] = useState<string | null>(
+    null,
+  );
+  const [tripToHide, setTripToHide] = useState<PublicItineraryFeedItem | null>(
+    null,
+  );
+
+  const isAdmin = useAdminStatus(user?.id);
+  const onboarding = useSocialOnboarding(user?.id);
+  const voteMutation = useVotePublicItinerary(user?.id);
+  const hideMutation = useHidePublicTrip(user?.id);
+
   const {
     data,
     isPending,
     isError,
+    isRefetching,
     refetch,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = usePublicItineraryFeed(user?.id, locationFilter);
+    isFetchNextPageError,
+  } = usePublicItineraryFeed(user?.id, locationFilter, scope, sort);
+
   const items = data?.pages.flatMap((page) => page.items) ?? [];
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [locationInput, setLocationInput] = useState('');
-  const handleLocationSearch = () => {
+
+  /** Applies the current search draft to the active location filter. */
+  const handleLocationSubmit = () => {
     setLocationFilter(locationInput.trim());
   };
-  const [isAdmin, setIsAdmin] = useState(false);
-  useEffect(() => {
-    let active = true;
-    const checkAdminStatus = async () => {
-      try {
-        const result = await getFromApi<{ isAdmin: boolean }>('/admin/status');
-        if (active) {
-          setIsAdmin(result.isAdmin);
-        }
-      } catch (error) {
-        console.error('Failed to check admin status:', error);
-        if (active) setIsAdmin(false);
-      }
-    };
-    if (user?.id) {
-      void checkAdminStatus();
-    } else {
-      setIsAdmin(false);
-    }
-    return () => {
-      active = false;
-    };
-  }, [user?.id]);
 
-  const handleCloseSearch = () => {
-    setIsSearchOpen(false);
+  /** Clears both the location draft and active query filter. */
+  const handleClearLocation = () => {
     setLocationInput('');
     setLocationFilter('');
-    void refetch(); // Reset the feed to show all public itineraries
+  };
+
+  /** Scrolls smoothly back to the top of the feed, respecting reduced-motion settings. */
+  const handleScrollToTop = () => {
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    window.scrollTo({
+      top: 0,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  };
+
+  /** Submits an optimistic upvote or downvote and alerts on server failure.
+   * @param tripId - Public trip identifier to vote on.
+   * @param isUpvote - True for upvote, false for downvote.
+   */
+  const handleVote = (tripId: string, isUpvote: boolean) => {
+    if (pendingVoteTripId === tripId) return;
+    setPendingVoteTripId(tripId);
+    voteMutation.mutate(
+      { tripId, isUpvote },
+      {
+        onError: (error) => {
+          displayAlert({
+            title: 'Vote not saved',
+            message: getApiErrorMessage(
+              error,
+              'Could not update your vote. Please try again.',
+            ),
+            tone: 'error',
+          });
+        },
+        onSettled: () => {
+          setPendingVoteTripId((current) =>
+            current === tripId ? null : current,
+          );
+        },
+      },
+    );
+  };
+
+  /** Confirms admin hiding of a public trip and reports outcome via toast. */
+  const handleConfirmHide = () => {
+    if (!tripToHide || hideMutation.isPending) return;
+    const target = tripToHide;
+    hideMutation.mutate(target.tripId, {
+      onSuccess: () => {
+        setTripToHide(null);
+        displayAlert({
+          message: `"${target.tripName}" was hidden from the Global Feed.`,
+          tone: 'success',
+        });
+      },
+      onError: (error) => {
+        displayAlert({
+          title: 'Could not hide trip',
+          message: getApiErrorMessage(
+            error,
+            'Failed to hide this public trip. Please try again.',
+          ),
+          tone: 'error',
+        });
+      },
+    });
   };
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel || !hasNextPage || isFetchingNextPage) return;
+    if (!sentinel || !hasNextPage || isFetchingNextPage || isFetchNextPageError)
+      return;
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -80,347 +164,236 @@ const SocialFeed = () => {
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
-  const SOCIAL_MASK = 1 << 6;
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError]);
 
-  const ONBOARDING_QUERY_KEY = (userId?: string) => [
-    'onboarding-status',
-    userId,
-  ];
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowBackToTop(window.scrollY > BACK_TO_TOP_SCROLL_THRESHOLD);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
-  const queryClient = useQueryClient();
-
-  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
-  const [searchDismissed, setSearchDismissed] = useState(false);
-  const [onboardingError, setOnboardingError] = useState<string | null>(null);
-
-  const onboarding = useQuery({
-    queryKey: ONBOARDING_QUERY_KEY(user?.id),
-    queryFn: () =>
-      getFromApi<{ status: number }>('/users/onboarding'),
-    enabled: Boolean(user?.id),
-  });
-
-  const onboardingStatus = onboarding.data?.status;
-
-  const socialCompleted =
-    onboardingStatus !== undefined &&
-    (onboardingStatus & SOCIAL_MASK) === SOCIAL_MASK;
-
-  const onboardingStage =
-    !user?.id ||
-      onboarding.isPending ||
-      onboarding.isError ||
-      onboardingStatus === undefined ||
-      socialCompleted
-      ? null
-      : !welcomeDismissed
-        ? 'welcome'
-        : !searchDismissed
-          ? 'search'
-          : 'card';
-
-  const completeOnboarding = useMutation({
-    mutationFn: () =>
-      patchToApi<{ status: number }, { mask: number }>(
-        '/users/onboarding',
-        { mask: SOCIAL_MASK },
-      ),
-    onSuccess: (result) => {
-      queryClient.setQueryData(
-        ONBOARDING_QUERY_KEY(user?.id),
-        result,
-      );
-      setOnboardingError(null);
-    },
-    onError: (error) => {
-      setOnboardingError(
-        getApiErrorMessage(
-          error,
-          'Failed to save onboarding progress. Please try again.',
-        ),
-      );
-    },
-  });
-
+  const isRefreshing = isRefetching && !isFetchingNextPage;
 
   return (
-    <section aria-labelledby="social-heading" className="mx-auto max-w-2xl">
+    <>
+      <section
+        aria-labelledby="social-heading"
+        className="mx-auto max-w-[600px]"
+      >
+        <SocialFeedOnboardingBackdrop stage={onboarding.stage} />
 
-      {onboardingStage === 'welcome' && (
-        <Modal
-          open
-          title="Welcome to the Social Feed!"
-          description="Discover adventures shared by other travelers."
-          onClose={() => setWelcomeDismissed(true)}
-          footer={(requestClose) => (
-            <Button onClick={requestClose}>
-              Let's explore
-            </Button>
-          )}
-        >
-          <div className="space-y-3">
-            <Text>
-              The Global Feed lets you explore public itineraries
-              created and shared by other TripFolio users.
-            </Text>
+        <header className="mb-2 flex items-center justify-between gap-4">
+          <Text as="h1" id="social-heading" variant="display">
+            Global feed
+          </Text>
 
-            <Text>
-              You can discover destinations, get inspiration for
-              your own trips, and see how other travelers organize
-              their adventures.
-            </Text>
+          <IconButton
+            variant="ghost"
+            label="Refresh feed"
+            data-cy="feed-refresh"
+            disabled={isPending || isRefreshing}
+            onClick={() => void refetch()}
+            icon={
+              <RefreshCw
+                aria-hidden
+                size={20}
+                className={isRefreshing ? 'motion-safe:animate-spin' : ''}
+              />
+            }
+          />
+        </header>
 
-            <Text>
-              You can also interact with other travelers by voting
-              on their itineraries.
-            </Text>
-          </div>
-        </Modal>
-      )}
-
-      {(onboardingStage === 'search' || onboardingStage === 'card') && (
-        <div
-          className="fixed inset-0 z-[40] bg-black/60"
-          aria-hidden="true"
+        <FeedToolbar
+          locationInput={locationInput}
+          locationFilter={locationFilter}
+          scope={scope}
+          sort={sort}
+          highlightSearch={onboarding.stage === 'search'}
+          searchOnboardingPopover={
+            onboarding.stage === 'search' && (
+              <SearchOnboardingPopover onDismiss={onboarding.dismissSearch} />
+            )
+          }
+          onLocationInputChange={setLocationInput}
+          onLocationSubmit={handleLocationSubmit}
+          onClearLocation={handleClearLocation}
+          onScopeChange={setScope}
+          onSortChange={setSort}
         />
-      )}
 
-      <header className="mb-7 flex items-center justify-between gap-4">
-        <Text as="h1" id="social-heading" variant="display">
-          Global feed
-        </Text>
+        {isPending && (
+          <div
+            role="status"
+            aria-label="Loading public itineraries"
+            className="flex flex-col gap-6"
+          >
+            <FeedCardSkeleton />
+            <FeedCardSkeleton />
+            <FeedCardSkeleton />
+          </div>
+        )}
 
-        <div className="flex items-center gap-2">
-          {isSearchOpen && (
-            <form
-              className="flex items-center gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                handleLocationSearch();
-              }}
-            >
-              <div className="w-44 sm:w-56">
-                <TextField
-                  id="social-location-search"
-                  label="Search by location"
-                  type="text"
-                  placeholder="City or country..."
-                  value={locationInput}
-                  onChange={(event) => setLocationInput(event.target.value)}
+        {!isPending && isError && items.length === 0 && (
+          <div
+            data-cy="feed-error-state"
+            className="flex flex-col items-center gap-4 rounded-panel border border-outline-variant/60 bg-surface-container-low p-8 text-center"
+          >
+            <ErrorDisplay message="Could not load public itineraries." />
+            <Button size="sm" onClick={() => void refetch()}>
+              Retry
+            </Button>
+          </div>
+        )}
+
+        {!isPending && !isError && items.length === 0 && (
+          <FeedEmptyState
+            onboardingContent={
+              onboarding.stage === 'card' && (
+                <CardOnboardingCallout
+                  isEmptyFeed
+                  error={onboarding.onboardingError}
+                  isCompleting={onboarding.isCompleting}
+                  onComplete={onboarding.complete}
+                />
+              )
+            }
+          />
+        )}
+
+        {!isPending && items.length > 0 && (
+          <div data-cy="feed-list" className="flex flex-col gap-6">
+            {items.map((item, index) => (
+              <div
+                key={item.tripId}
+                className={
+                  onboarding.stage === 'card' && index === 0
+                    ? 'relative z-[50]'
+                    : 'relative'
+                }
+              >
+                <ItineraryFeedCard
+                  item={item}
+                  isAdmin={isAdmin}
+                  isVoting={pendingVoteTripId === item.tripId}
+                  onVote={handleVote}
+                  onRequestHide={setTripToHide}
                 />
               </div>
+            ))}
 
-              <Button type="submit" size="sm">
-                Search
-              </Button>
-            </form>
-          )}
+            {isFetchingNextPage && (
+              <div role="status" aria-label="Loading more itineraries">
+                <FeedCardSkeleton />
+              </div>
+            )}
 
-
-          <div
-            className={
-              onboardingStage === 'search'
-                ? 'relative z-[50]'
-                : 'relative'
-            }
-          >
-            <button
-              type="button"
-              onClick={() => setIsSearchOpen((open) => !open)}
-              aria-label={
-                isSearchOpen ? 'Close location search' : 'Search by location'
-              }
-              className="flex h-10 w-10 shrink-0 items-center justify-center
-      rounded-full hover:bg-surface-container"
-            >
-              <Search size={20} aria-hidden="true" />
-            </button>
-
-            {onboardingStage === 'search' && (
+            {isFetchNextPageError && (
               <div
-                className="absolute right-0 top-full z-[60] mt-3
-        w-72 rounded-xl border border-outline-variant
-        bg-surface p-5 text-on-surface shadow-xl"
-                role="dialog"
-                aria-labelledby="social-search-onboarding-title"
+                data-cy="feed-pagination-error"
+                className="flex flex-col items-center gap-3 rounded-panel border border-outline-variant/60 bg-surface-container-low p-5 text-center"
               >
-                <Text
-                  as="h2"
-                  id="social-search-onboarding-title"
-                  variant="title"
+                <Text color="muted">Could not load more itineraries.</Text>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void fetchNextPage()}
                 >
-                  Find trips by location
-                </Text>
+                  Try again
+                </Button>
+              </div>
+            )}
 
-                <Text className="mt-2">
-                  Looking for inspiration in a particular area?
-                  Use this search button to find public itineraries
-                  by city, country, or other location.
-                </Text>
+            <div ref={sentinelRef} className="h-2" aria-hidden="true" />
 
-                <div className="mt-4 flex justify-end">
-                  <Button onClick={() => setSearchDismissed(true)}>
-                    Got it!
-                  </Button>
-                </div>
+            {!hasNextPage && !isFetchNextPageError && (
+              <div
+                data-cy="feed-end-state"
+                className="flex flex-col items-center gap-2 border-t border-outline-variant/50 pt-6 pb-4 text-center"
+              >
+                <Text color="muted" variant="caption">
+                  You&apos;re all caught up.
+                </Text>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  leadingIcon={<ArrowUp aria-hidden size={15} />}
+                  onClick={handleScrollToTop}
+                >
+                  Back to top
+                </Button>
               </div>
             )}
           </div>
+        )}
+      </section>
 
-        </div>
-      </header>
-
-      {locationFilter && (
-        <div className="mb-5 flex items-center gap-2">
-          <Text color="muted" variant="caption">
-            Location: {locationFilter}
-          </Text>
-          <button
-            type="button"
-            onClick={handleCloseSearch}
-            className="text-sm underline"
+      {showBackToTop && (
+        <div className="fixed right-4 bottom-24 z-15 sm:right-8">
+          <Button
+            variant="secondary"
+            size="sm"
+            data-cy="feed-back-to-top"
+            leadingIcon={<ArrowUp aria-hidden size={16} />}
+            onClick={handleScrollToTop}
+            className="shadow-raised"
           >
-            Clear filter
-          </button>
-        </div>
-      )}
-
-      {isPending && (
-        <div
-          className="flex min-h-48 items-center justify-center"
-          role="status"
-        >
-          <LoadingIndicator size={56} label="Loading public itineraries" />
-        </div>
-      )}
-      {!isPending && isError && (
-        <div className="flex flex-col items-center gap-4 rounded-panel bg-surface-container-low p-8 text-center">
-          <ErrorDisplay message="Could not load public itineraries." />
-          <Button size="sm" onClick={() => void refetch()}>
-            Retry
+            Top
           </Button>
         </div>
       )}
-      {!isPending && !isError && items.length === 0 && (
-        <div className="rounded-panel bg-surface-container-low px-6 py-12 text-center">
-          <Text as="h2" variant="title">
-            {locationFilter
-              ? 'No itineraries found for this location'
-              : 'No public itineraries yet'}
-          </Text>
-          <Text color="muted" className="mt-2">
-            Public trips will show up here when they are shared.
-          </Text>
-          {onboardingStage === 'card' && (
-            <div className="mt-5 rounded-xl border border-outline-variant bg-surface p-5 text-left">
-              <Text as="h2" variant="title">
-                Explore public itineraries
-              </Text>
 
-              <Text className="mt-2">
-                When public trips are available, you'll see them here.
-                You can upvote, downvote, or open any trip to explore
-                its detailed itinerary.
-              </Text>
+      <SocialFeedWelcomeModal
+        open={onboarding.stage === 'welcome'}
+        onDismiss={onboarding.dismissWelcome}
+      />
 
-              {onboardingError && (
-                <Text color="error" className="mt-3" role="alert">
-                  {onboardingError}
-                </Text>
-              )}
-
-              <div className="mt-4 flex justify-end">
-                <Button
-                  disabled={completeOnboarding.isPending}
-                  onClick={() => completeOnboarding.mutate()}
-                >
-                  {completeOnboarding.isPending ? 'Saving...' : 'Got it!'}
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
+      {onboarding.stage === 'card' && items.length > 0 && (
+        <CardOnboardingCallout
+          isEmptyFeed={false}
+          error={onboarding.onboardingError}
+          isCompleting={onboarding.isCompleting}
+          onComplete={onboarding.complete}
+        />
       )}
-      {!isPending && !isError && items.length > 0 && (
-        <div className="flex flex-col gap-6">
-          {items.map((item, index) => (
-            <div
-              key={item.tripId}
-              className={
-                onboardingStage === 'card' && index === 0
-                  ? 'relative z-[50]'
-                  : 'relative'
-              }
+
+      <Modal
+        data-cy="hide-public-trip-dialog"
+        open={Boolean(tripToHide)}
+        title="Hide trip from Global Feed?"
+        description="This sets the trip to private so it no longer appears in the public feed."
+        dismissDisabled={hideMutation.isPending}
+        onClose={() => setTripToHide(null)}
+        footer={(requestClose) => (
+          <>
+            <Button
+              variant="ghost"
+              disabled={hideMutation.isPending}
+              onClick={requestClose}
             >
-              <ItineraryFeedCard item={item} isAdmin={isAdmin} />
-
-              {onboardingStage === 'card' && index === 0 && (
-                <div
-                  className="fixed left-1/2 top-24 z-[60] w-[calc(100%-2rem)]
-  max-w-2xl -translate-x-1/2 rounded-xl
-  border border-outline-variant bg-surface
-  p-5 text-on-surface shadow-xl"
-                  role="dialog"
-                  aria-labelledby="social-card-onboarding-title"
-                >
-                  <Text
-                    as="h2"
-                    id="social-card-onboarding-title"
-                    variant="title"
-                  >
-                    Explore other travelers' trips
-                  </Text>
-
-                  <Text className="mt-2">
-                    Each card represents a public trip shared by another traveler.
-                  </Text>
-
-                  <Text className="mt-2">
-                    You can upvote or downvote an itinerary to share your opinion.
-                    You can also click the card to see a detailed view of their
-                    itinerary, including their planned events and activities.
-                  </Text>
-
-                  {onboardingError && (
-                    <Text color="error" className="mt-3" role="alert">
-                      {onboardingError}
-                    </Text>
-                  )}
-
-                  <div className="mt-4 flex justify-end">
-                    <Button
-                      disabled={completeOnboarding.isPending}
-                      onClick={() => completeOnboarding.mutate()}
-                    >
-                      {completeOnboarding.isPending
-                        ? 'Saving...'
-                        : onboardingError
-                          ? 'Try again'
-                          : 'Got it!'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-          <div
-            ref={sentinelRef}
-            className="flex min-h-16 items-center justify-center"
-            role={isFetchingNextPage ? 'status' : undefined}
-          >
-            {isFetchingNextPage && (
-              <LoadingIndicator size={40} label="Loading more itineraries" />
-            )}
-          </div>
-          {!hasNextPage && (
-            <Text color="muted" variant="caption" className="pb-4 text-center">
-              You are all caught up.
-            </Text>
-          )}
-        </div>
-      )}
-    </section>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              data-cy="confirm-hide-public-trip"
+              disabled={hideMutation.isPending}
+              onClick={handleConfirmHide}
+            >
+              {hideMutation.isPending ? 'Hiding...' : 'Hide trip'}
+            </Button>
+          </>
+        )}
+      >
+        {tripToHide && (
+          <Text>
+            Are you sure you want to make{' '}
+            <strong className="font-semibold">{tripToHide.tripName}</strong>{' '}
+            private? The trip owner can still access it from My Trips.
+          </Text>
+        )}
+      </Modal>
+    </>
   );
 };
 

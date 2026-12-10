@@ -1,6 +1,14 @@
 const mongoose = require('mongoose');
 const { EVENT_TYPE, RESERVATION_EVENT_TYPES } = require('../utils/eventTypes');
 
+const placeLocationSchema = new mongoose.Schema({
+  city: { type: String, default: null },
+  region: { type: String, default: null },
+  country: { type: String, default: null },
+  countryCode: { type: String, default: null },
+  continent: { type: String, default: null },
+}, { _id: false });
+
 const eventSchema = new mongoose.Schema({
   sourcePollId: { type: mongoose.Schema.Types.ObjectId, ref: 'Poll' },
   itineraryID: {
@@ -23,6 +31,14 @@ const eventSchema = new mongoose.Schema({
   },
   lng: {
     type: Number,
+  },
+  placeLocation: {
+    type: placeLocationSchema,
+    default: null,
+  },
+  locationSearchTerms: {
+    type: [String],
+    default: [],
   },
   startTime: {
     type: Date,
@@ -63,5 +79,6 @@ eventSchema.index({ reservation: 1, eventType: 1 }, {
   unique: true, name: 'reservation_event_action',
   partialFilterExpression: { reservation: { $type: 'objectId' }, eventType: { $in: Object.values(RESERVATION_EVENT_TYPES).flat() } },
 });
+eventSchema.index({ locationSearchTerms: 1 }, { name: 'event_location_search_terms' });
 eventSchema.plugin(require("../utils/recordVersion"));
 module.exports = mongoose.model('Event', eventSchema);

@@ -15,8 +15,14 @@ const getPlacePhoto = async (placeId) => {
       signal: AbortSignal.timeout(8000),
     },
   );
-  if (!detailsResponse.ok)
+  if (!detailsResponse.ok) {
+    if (detailsResponse.status === 429) {
+      throw Object.assign(new Error("Place photo quota exceeded"), {
+        status: 429,
+      });
+    }
     throw new Error(`Place details returned ${detailsResponse.status}`);
+  }
   const details = await detailsResponse.json();
   const photo = details.photos?.find(
     (candidate) => candidate.name && candidate.googleMapsUri,
@@ -29,7 +35,14 @@ const getPlacePhoto = async (placeId) => {
   mediaUrl.searchParams.set("skipHttpRedirect", "true");
   mediaUrl.searchParams.set("key", process.env.GOOGLE_API_KEY);
   const response = await fetch(mediaUrl, { signal: AbortSignal.timeout(8000) });
-  if (!response.ok) throw new Error(`Place photo returned ${response.status}`);
+  if (!response.ok) {
+    if (response.status === 429) {
+      throw Object.assign(new Error("Place photo quota exceeded"), {
+        status: 429,
+      });
+    }
+    throw new Error(`Place photo returned ${response.status}`);
+  }
   const media = await response.json();
   return media.photoUri
     ? {

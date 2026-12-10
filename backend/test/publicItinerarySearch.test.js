@@ -6,6 +6,8 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
+const Event = require('../models/event');
+const Itinerary = require('../models/itinerary');
 const Trip = require('../models/trip');
 const User = require('../models/User');
 const Friendship = require('../models/Friendship');
@@ -17,6 +19,8 @@ test('public itinerary feed supports location search, pagination, and voting sta
 
   const originalMethods = {
     tripAggregate: Trip.aggregate,
+    eventDistinct: Event.distinct,
+    itineraryDistinct: Itinerary.distinct,
     userFindById: User.findById,
     friendshipFind: Friendship.find,
   };
@@ -27,9 +31,18 @@ test('public itinerary feed supports location search, pagination, and voting sta
 
   const upvotedTripId = new mongoose.Types.ObjectId().toString();
   const downvotedTripId = new mongoose.Types.ObjectId().toString();
+  const thirdTripId = new mongoose.Types.ObjectId().toString();
+  const matchedItineraryId = new mongoose.Types.ObjectId();
 
   let aggregatePipeline;
   let friendshipFilter;
+  let lastEventLocationFilter;
+  let matchingEventItineraryIds = [matchedItineraryId];
+  let matchingTripIds = [
+    new mongoose.Types.ObjectId(upvotedTripId),
+    new mongoose.Types.ObjectId(downvotedTripId),
+    new mongoose.Types.ObjectId(thirdTripId),
+  ];
   let aggregateRecords = [];
 
   // Mock the authenticated user.
@@ -64,6 +77,19 @@ test('public itinerary feed supports location search, pagination, and voting sta
         recipient: userId,
       },
     ];
+  };
+
+  // Capture event-based location index lookups.
+  Event.distinct = async (field, filter) => {
+    assert.equal(field, 'itineraryID');
+    lastEventLocationFilter = filter;
+    return matchingEventItineraryIds;
+  };
+
+  Itinerary.distinct = async (field, filter) => {
+    assert.equal(field, 'tripId');
+    assert.deepEqual(filter, { _id: { $in: matchingEventItineraryIds } });
+    return matchingTripIds;
   };
 
   // Capture the MongoDB aggregation pipeline.
@@ -118,6 +144,8 @@ const FEED_PATH = '/api/itineraries/feed';
     await new Promise((resolve) => server.close(resolve));
 
     Trip.aggregate = originalMethods.tripAggregate;
+    Event.distinct = originalMethods.eventDistinct;
+    Itinerary.distinct = originalMethods.itineraryDistinct;
     User.findById = originalMethods.userFindById;
     Friendship.find = originalMethods.friendshipFind;
 
@@ -164,6 +192,15 @@ const FEED_PATH = '/api/itineraries/feed';
     {
       tripId: upvotedTripId,
       tripName: 'New York Vacation',
+      itineraryLocations: [
+        {
+          city: 'New York',
+          region: 'New York',
+          country: 'United States',
+          countryCode: 'US',
+          continent: 'North America',
+        },
+      ],
       tripStartDate: '2027-04-01',
       tripEndDate: '2027-04-05',
       isFriend: true,
@@ -185,6 +222,22 @@ const FEED_PATH = '/api/itineraries/feed';
     {
       tripId: downvotedTripId,
       tripName: 'Another New York Trip',
+      itineraryLocations: [
+        {
+          city: 'Paris',
+          region: 'Île-de-France',
+          country: 'France',
+          countryCode: 'FR',
+          continent: 'Europe',
+        },
+        {
+          city: 'Rome',
+          region: 'Lazio',
+          country: 'Italy',
+          countryCode: 'IT',
+          continent: 'Europe',
+        },
+      ],
       tripStartDate: '2027-05-01',
       tripEndDate: '2027-05-05',
       isFriend: false,
@@ -238,7 +291,12 @@ const FEED_PATH = '/api/itineraries/feed';
   // A third record exists, so another page should be available.
   assert.equal(searchResponse.data.nextPage, 1);
 
-  // Verify the location filter.
+  // Verify the event-based location filter and derived display labels.
+  assert.deepEqual(lastEventLocationFilter, {
+    locationSearchTerms: {
+      $regex: 'new york',
+    },
+  });
   const matchStage = aggregatePipeline.find(
     (stage) => stage.$match,
   );
@@ -247,11 +305,11 @@ const FEED_PATH = '/api/itineraries/feed';
 
   assert.deepEqual(matchStage.$match, {
     isPublic: true,
-    location: {
-      $regex: 'New York',
-      $options: 'i',
-    },
+    _id: { $in: matchingTripIds },
   });
+  assert.equal(searchResponse.data.items[0].location, 'New York');
+  assert.equal(searchResponse.data.items[1].location, 'Europe');
+  assert.equal(searchResponse.data.items[0].itineraryLocations, undefined);
 
   // Verify pagination.
   const skipStage = aggregatePipeline.find(
@@ -333,24 +391,22 @@ const FEED_PATH = '/api/itineraries/feed';
   );
 
   // --------------------------------------------------
-  // 7. Verify special regex characters are escaped.
+  // 7. Verify special regex characters are escaped and diacritics folded.
   // --------------------------------------------------
 
-  await sendFeedRequest('location=New%20York%20(Manhattan)');
+  await sendFeedRequest('location=%C3%8Ele-de-France%20(Paris)');
 
-  const escapedMatch = aggregatePipeline.find(
-    (stage) => stage.$match,
-  );
-
-  assert.deepEqual(escapedMatch.$match.location, {
-    $regex: 'New York \\(Manhattan\\)',
-    $options: 'i',
+  assert.deepEqual(lastEventLocationFilter, {
+    locationSearchTerms: {
+      $regex: 'ile-de-france \\(paris\\)',
+    },
   });
 
   // --------------------------------------------------
-  // 8. Verify an empty result returns no next page.
+  // 8. Verify an empty event match short-circuits with no next page.
   // --------------------------------------------------
 
+  matchingEventItineraryIds = [];
   aggregateRecords = [];
 
   const emptySearch = await sendFeedRequest('location=Unknown');
@@ -358,4 +414,38 @@ const FEED_PATH = '/api/itineraries/feed';
   assert.equal(emptySearch.response.status, 200);
   assert.deepEqual(emptySearch.data.items, []);
   assert.equal(emptySearch.data.nextPage, null);
+
+  matchingEventItineraryIds = [matchedItineraryId];
+
+  // --------------------------------------------------
+  // 9. Verify scope=friends and sort=recent parameters.
+  // --------------------------------------------------
+
+  const friendsRecent = await sendFeedRequest('scope=friends&sort=recent');
+  assert.equal(friendsRecent.response.status, 200);
+
+  const friendsMatch = aggregatePipeline.find((stage) => stage.$match);
+  assert.equal(friendsMatch.$match.isPublic, true);
+  assert.deepEqual(
+    friendsMatch.$match.ownerId.$in.map(String).sort(),
+    [friendId, otherUserId].sort(),
+  );
+
+  const recentSort = aggregatePipeline.find((stage) => stage.$sort);
+  assert.deepEqual(recentSort.$sort, {
+    'itinerary.createdAt': -1,
+    _id: 1,
+  });
+
+  // --------------------------------------------------
+  // 10. Reject invalid scope and sort parameters.
+  // --------------------------------------------------
+
+  const invalidScope = await sendFeedRequest('scope=strangers');
+  assert.equal(invalidScope.response.status, 400);
+  assert.equal(invalidScope.data.message, 'Invalid feed scope');
+
+  const invalidSort = await sendFeedRequest('sort=trending');
+  assert.equal(invalidSort.response.status, 400);
+  assert.equal(invalidSort.data.message, 'Invalid feed sort');
 });

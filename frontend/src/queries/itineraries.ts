@@ -1,11 +1,17 @@
 import {
+  type InfiniteData,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import type { EventData } from './events';
-import { getFromApi, isNotFoundApiError, postToApi } from '../utils/api';
+import {
+  getFromApi,
+  isNotFoundApiError,
+  patchToApi,
+  postToApi,
+} from '../utils/api';
 import { createCheckedPatch, saveChecked } from '../utils/checkedSave';
 
 export interface Itinerary {
@@ -115,9 +121,17 @@ export interface PublicItineraryOwner {
   profile_picture?: string | null;
 }
 
+export type FeedScope = 'all' | 'friends';
+export type FeedSort = 'top' | 'recent';
+
 export interface PublicItineraryFeedItem {
   tripId: string;
   tripName: string;
+  location?: string;
+  archived?: boolean;
+  hasCover?: boolean;
+  travelerCount?: number;
+  eventCount?: number;
   tripStartDate: string;
   tripEndDate: string;
   isFriend: boolean;
@@ -148,30 +162,228 @@ export interface PublicItineraryDetails {
   events: EventData[];
 }
 
-/** Creates a cache key for each user's location-filtered feed. */
-export const publicItineraryFeedQueryKey = (userId?: string, location = '') =>
-  ['public-itinerary-feed', userId, location] as const;
+export interface TripVoteResponse {
+  trip: { votes: number };
+  hasUpvoted: boolean;
+  hasDownvoted: boolean;
+}
 
-/** Loads public itineraries filtered by location as the user scrolls.
+/** Creates a root cache key for all public itinerary feed variants for a user.
+ * @param userId - Authenticated account ID, if available.
+ * @returns Prefix query key matching every feed filter/sort cache entry for the user.
+ */
+export const publicItineraryFeedRootKey = (userId?: string) =>
+  ['public-itinerary-feed', userId] as const;
+
+/** Creates a cache key for a user's filtered and sorted public itinerary feed.
+ * @param userId - Authenticated account ID.
+ * @param location - Optional trimmed location filter string.
+ * @param scope - Whether to show all public trips or friends only.
+ * @param sort - Deterministic ordering applied by the API.
+ * @returns Scoped query key for infinite pagination.
+ */
+export const publicItineraryFeedQueryKey = (
+  userId?: string,
+  location = '',
+  scope: FeedScope = 'all',
+  sort: FeedSort = 'top',
+) => ['public-itinerary-feed', userId, location, scope, sort] as const;
+
+/** Loads public itineraries filtered by location, scope, and sort as the user scrolls.
  * @param userId - Authenticated account ID.
  * @param location - Optional location search filter.
+ * @param scope - Feed audience filter (`all` or `friends`).
+ * @param sort - Deterministic feed sort (`top` or `recent`).
  * @returns Infinite-query pages and controls for loading subsequent pages.
  */
-export const usePublicItineraryFeed = (userId?: string, location = '') =>
+export const usePublicItineraryFeed = (
+  userId?: string,
+  location = '',
+  scope: FeedScope = 'all',
+  sort: FeedSort = 'top',
+) =>
   useInfiniteQuery({
-    queryKey: publicItineraryFeedQueryKey(userId, location),
+    queryKey: publicItineraryFeedQueryKey(userId, location, scope, sort),
     queryFn: ({ pageParam }) =>
       getFromApi<PublicItineraryFeedPage>('/api/itineraries/feed', {
         params: {
           page: pageParam,
           limit: 10,
           ...(location.trim() ? { location: location.trim() } : {}),
+          ...(scope !== 'all' ? { scope } : {}),
+          ...(sort !== 'top' ? { sort } : {}),
         },
       }),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextPage ?? undefined,
     enabled: Boolean(userId),
   });
+
+/** Computes the next local vote state for an optimistic toggle before server confirmation.
+ * @param item - Current feed item before the vote action.
+ * @param isUpvote - True when clicking upvote, false when clicking downvote.
+ * @returns Updated votes count and directional flags matching server toggle rules.
+ */
+export const computeOptimisticVote = (
+  item: Pick<PublicItineraryFeedItem, 'votes' | 'hasUpvoted' | 'hasDownvoted'>,
+  isUpvote: boolean,
+): { votes: number; hasUpvoted: boolean; hasDownvoted: boolean } => {
+  const currentVotes = item.votes ?? 0;
+  const wasUpvoted = Boolean(item.hasUpvoted);
+  const wasDownvoted = Boolean(item.hasDownvoted);
+
+  if (isUpvote) {
+    if (wasUpvoted) {
+      return {
+        votes: currentVotes - 1,
+        hasUpvoted: false,
+        hasDownvoted: false,
+      };
+    }
+    return {
+      votes: currentVotes + (wasDownvoted ? 2 : 1),
+      hasUpvoted: true,
+      hasDownvoted: false,
+    };
+  }
+
+  if (wasDownvoted) {
+    return {
+      votes: currentVotes + 1,
+      hasUpvoted: false,
+      hasDownvoted: false,
+    };
+  }
+
+  return {
+    votes: currentVotes - (wasUpvoted ? 2 : 1),
+    hasUpvoted: false,
+    hasDownvoted: true,
+  };
+};
+
+/** Applies an item mapper across every page of an infinite public feed cache entry.
+ * @param data - Cached infinite feed data, if present.
+ * @param mapItem - Transform applied to each item; return null to remove the item.
+ * @returns Updated infinite feed data, or the original value when absent.
+ */
+const mapInfiniteFeedItems = (
+  data: InfiniteData<PublicItineraryFeedPage> | undefined,
+  mapItem: (item: PublicItineraryFeedItem) => PublicItineraryFeedItem | null,
+): InfiniteData<PublicItineraryFeedPage> | undefined => {
+  if (!data) return data;
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      items: page.items
+        .map(mapItem)
+        .filter((entry): entry is PublicItineraryFeedItem => entry !== null),
+    })),
+  };
+};
+
+/** Toggles an upvote or downvote on a public itinerary with optimistic cache updates.
+ * @param userId - Authenticated account ID owning the feed cache.
+ * @returns A mutation accepting `tripId` and `isUpvote` and rolling back on error.
+ */
+export const useVotePublicItinerary = (userId?: string) => {
+  const queryClient = useQueryClient();
+  const rootKey = publicItineraryFeedRootKey(userId);
+
+  return useMutation({
+    mutationFn: ({ tripId, isUpvote }: { tripId: string; isUpvote: boolean }) =>
+      patchToApi<TripVoteResponse, { tripId: string; isUpvote: boolean }>(
+        '/trip/votes',
+        { tripId, isUpvote },
+      ),
+    onMutate: async ({ tripId, isUpvote }) => {
+      await queryClient.cancelQueries({ queryKey: rootKey });
+      const previousFeeds = queryClient.getQueriesData<
+        InfiniteData<PublicItineraryFeedPage>
+      >({ queryKey: rootKey });
+
+      queryClient.setQueriesData<InfiniteData<PublicItineraryFeedPage>>(
+        { queryKey: rootKey },
+        (existing) =>
+          mapInfiniteFeedItems(existing, (item) =>
+            item.tripId === tripId
+              ? { ...item, ...computeOptimisticVote(item, isUpvote) }
+              : item,
+          ),
+      );
+
+      return { previousFeeds };
+    },
+    onError: (_error, _variables, context) => {
+      if (!context?.previousFeeds) return;
+      for (const [queryKey, snapshot] of context.previousFeeds) {
+        queryClient.setQueryData(queryKey, snapshot);
+      }
+    },
+    onSuccess: (result, { tripId }) => {
+      queryClient.setQueriesData<InfiniteData<PublicItineraryFeedPage>>(
+        { queryKey: rootKey },
+        (existing) =>
+          mapInfiniteFeedItems(existing, (item) =>
+            item.tripId === tripId
+              ? {
+                  ...item,
+                  votes: result.trip.votes,
+                  hasUpvoted: result.hasUpvoted,
+                  hasDownvoted: result.hasDownvoted,
+                }
+              : item,
+          ),
+      );
+    },
+  });
+};
+
+/** Marks a public trip private as an admin and removes it from cached feed pages.
+ * @param userId - Authenticated admin account ID owning the feed cache.
+ * @returns A mutation accepting the `tripId` to hide from the global feed.
+ */
+export const useHidePublicTrip = (userId?: string) => {
+  const queryClient = useQueryClient();
+  const rootKey = publicItineraryFeedRootKey(userId);
+
+  return useMutation({
+    mutationFn: (tripId: string) =>
+      patchToApi<
+        {
+          message: string;
+          trip: { _id: string; name: string; isPublic: boolean };
+        },
+        Record<string, never>
+      >(`/admin/trips/${tripId}/make-private`, {}),
+    onSuccess: (_result, tripId) => {
+      queryClient.setQueriesData<InfiniteData<PublicItineraryFeedPage>>(
+        { queryKey: rootKey },
+        (existing) =>
+          mapInfiniteFeedItems(existing, (item) =>
+            item.tripId === tripId ? null : item,
+          ),
+      );
+    },
+  });
+};
+
+/** Checks whether the signed-in user has admin moderation privileges.
+ * @param userId - Authenticated account ID; disables the query when absent.
+ * @returns Boolean admin status backed by React Query.
+ */
+export const useAdminStatus = (userId?: string) => {
+  const query = useQuery({
+    queryKey: ['admin-status', userId],
+    queryFn: () => getFromApi<{ isAdmin: boolean }>('/admin/status'),
+    enabled: Boolean(userId),
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  return Boolean(query.data?.isAdmin);
+};
 
 /** Creates the cache key for a public itinerary detail view. */
 export const publicItineraryQueryKey = (tripId?: string) =>

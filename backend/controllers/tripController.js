@@ -43,9 +43,9 @@ const getInvitationMembershipUpdate = (invitation, userId) => {
 
 const createTrip = async (req, res) => {
   try {
-    const { name, startDate, endDate, isPublic = false, location } = req.body;
+    const { name, startDate, endDate, isPublic = false } = req.body;
 
-    if (!name || !startDate || !endDate || !location) {
+    if (!name || !startDate || !endDate) {
       return res.status(400).json({ message: "All fields are required" });
     }
 
@@ -65,7 +65,6 @@ const createTrip = async (req, res) => {
       isPublic,
       ownerId: req.user.id,
       users: [req.user.id],
-      location: location,
       archived: false
     });
     const savedTrip = await newTrip.save();

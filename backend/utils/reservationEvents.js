@@ -123,7 +123,12 @@ const syncReservationEvents = async ({
       Object.hasOwn(location, "address") &&
       (event.address !== location.address || event.placeId !== location.placeId)
     )
-      Object.assign(metadata, { lat: null, lng: null });
+      Object.assign(metadata, {
+        lat: null,
+        lng: null,
+        placeLocation: null,
+        locationSearchTerms: [],
+      });
     if (actions !== undefined)
       Object.assign(metadata, {
         eventType: action.eventType,

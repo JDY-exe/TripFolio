@@ -4,7 +4,7 @@ const Trip = require("../models/trip");
 const Event = require("../models/event");
 const { ensureItinerary } = require("./ensureItinerary");
 const { getPollWinner } = require("./pollDraft");
-const { tryPlaceCoordinates } = require("./eventCoordinates");
+const { tryPlaceDetails } = require("./eventCoordinates");
 
 /** Locks the trip for poll writes, serializing with membership and archive updates. */
 const lockPollTrip = async (tripId, session) =>
@@ -29,6 +29,10 @@ const resolvePoll = async (poll, trip, session) => {
         placeId: winner.placeId,
         lat: winner.lat,
         lng: winner.lng,
+        placeLocation: winner.placeLocation ?? null,
+        locationSearchTerms: Array.isArray(winner.locationSearchTerms)
+          ? winner.locationSearchTerms
+          : [],
         startTime: poll.startTime,
         endTime: poll.endTime,
         eventType: winner.eventType,
@@ -74,7 +78,7 @@ const enrichProposals = async (options) =>
   Promise.all(
     options.map(async (option) => ({
       ...option,
-      ...(await tryPlaceCoordinates(option.placeId)),
+      ...(await tryPlaceDetails(option.placeId)),
     })),
   );
 

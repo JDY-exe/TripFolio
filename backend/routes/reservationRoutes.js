@@ -15,6 +15,31 @@ const {
 } = require("../utils/tripAccess");
 
 const { syncReservationEvents } = require("../utils/reservationEvents");
+const {
+    tryPlaceDetails,
+    toEventLocationFields,
+} = require("../utils/eventCoordinates");
+const { geocodeAddressDetails } = require("../utils/mapGeocoding");
+
+/** Enriches synced reservation events with coordinates and structured location outside the transaction. */
+const scheduleReservationEventEnrichment = (events) => {
+    if (mongoose.connection.readyState !== 1 || !Array.isArray(events)) return;
+    for (const event of events) {
+        if (!event?._id || event.placeLocation) continue;
+        if (!event.placeId && !event.address?.trim()) continue;
+        const { _id, placeId, address } = event;
+        const lookup = placeId
+            ? tryPlaceDetails(placeId)
+            : geocodeAddressDetails(address).then(toEventLocationFields);
+        void lookup
+            .then(async (fields) => {
+                if (fields && Object.keys(fields).length > 0) {
+                    await Event.updateOne({ _id, address, placeId }, { $set: fields });
+                }
+            })
+            .catch(() => {});
+    }
+};
 const router = express.Router();
 router.use(authenticateToken);
 
@@ -358,6 +383,7 @@ for (const [
                 },
                 { readPreference: "primary" },
             );
+            scheduleReservationEventEnrichment(result.events);
             return res.status(201).json({
                 message: `${label} reservation created successfully`,
                 ...result,
@@ -388,7 +414,7 @@ for (const [
                 return res
                     .status(404)
                     .json({ message: "Reservation not found" });
-            const reservation = await mongoose.connection.transaction(
+            const updated = await mongoose.connection.transaction(
                 async (session) => {
                     const reservation = await Reservation.findById(
                         req.params.id,
@@ -528,8 +554,9 @@ for (const [
                         null,
                         { session },
                     );
+                    let syncedEvents = [];
                     if (itinerary) {
-                        await syncReservationEvents({
+                        syncedEvents = await syncReservationEvents({
                             reservation,
                             itinerary,
                             trip,
@@ -548,7 +575,7 @@ for (const [
                             trip,
                             session,
                         );
-                        await syncReservationEvents({
+                        syncedEvents = await syncReservationEvents({
                             reservation,
                             itinerary: initialized,
                             trip,
@@ -556,13 +583,14 @@ for (const [
                             actions: req.body.itineraryActions,
                         });
                     }
-                    return reservation;
+                    return { reservation, syncedEvents };
                 },
                 { readPreference: "primary" },
             );
+            scheduleReservationEventEnrichment(updated.syncedEvents);
             return res.json({
                 message: `${label} reservation updated successfully`,
-                reservation,
+                reservation: updated.reservation,
             });
         } catch (error) {
             return sendServerError(res, error);
