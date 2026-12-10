@@ -189,46 +189,11 @@ const getEventPhoto = async (req, res) => {
     const trip = await findEventTrip(event);
     if (!trip || (!trip.isPublic && !canReadTrip(trip, req.user.id)))
       return res.status(404).json({ message: "Event not found" });
-    if (!event.placeId) return res.json({ photo: null });
-    if (!process.env.GOOGLE_API_KEY)
-      return res.status(503).json({ message: "Place photos are unavailable" });
-    const detailsResponse = await fetch(
-      `https://places.googleapis.com/v1/places/${encodeURIComponent(event.placeId)}`,
-      {
-        headers: {
-          "X-Goog-Api-Key": process.env.GOOGLE_API_KEY,
-          "X-Goog-FieldMask": "photos",
-        },
-      },
-    );
-    if (!detailsResponse.ok)
-      throw new Error(`Place details returned ${detailsResponse.status}`);
-    const details = await detailsResponse.json();
-    const photo = details.photos?.find(
-      (candidate) => candidate.name && candidate.googleMapsUri,
-    );
-    if (!photo) return res.json({ photo: null });
-    const mediaUrl = new URL(
-      `https://places.googleapis.com/v1/${photo.name}/media`,
-    );
-    mediaUrl.searchParams.set("maxWidthPx", "360");
-    mediaUrl.searchParams.set("skipHttpRedirect", "true");
-    mediaUrl.searchParams.set("key", process.env.GOOGLE_API_KEY);
-    const mediaResponse = await fetch(mediaUrl);
-    if (!mediaResponse.ok)
-      throw new Error(`Place photo returned ${mediaResponse.status}`);
-    const media = await mediaResponse.json();
-    if (!media.photoUri) return res.json({ photo: null });
-    res.json({
-      photo: {
-        url: media.photoUri,
-        sourceUrl: photo.googleMapsUri,
-        authorAttributions: photo.authorAttributions || [],
-      },
-    });
+    const photo = await require('../utils/placePhoto').getPlacePhoto(event.placeId);
+    res.json({ photo });
   } catch (error) {
     console.error("Event photo lookup failed:", error);
-    res.status(502).json({ message: "Could not load place photo" });
+    res.status(error.status || 502).json({ message: "Could not load place photo" });
   }
 };
 const updateEvent = async (req, res) => {

@@ -26,7 +26,9 @@ app.use(express.json());
 
 
 // Database
-connectDB();
+connectDB().then(() => {
+  require('./utils/pollResolution').startPollResolver();
+});
 
 // Routes
 app.use("/trip/:tripId/photos", photoRoutes);

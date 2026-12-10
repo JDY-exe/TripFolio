@@ -93,10 +93,15 @@ themed destructive actions.
 
 | Prop | Type | Purpose |
 | --- | --- | --- |
-| `label` | `string` | Accessible name for the icon-only trigger and menu. |
+| `label` | `string` | Accessible name for the trigger and menu. |
+| `triggerLabel` | `string` | Optional visible label; renders a ghost Button with the icon and disclosure chevron. Omit for an icon-only trigger. |
 | `icon` | `ReactNode` | Icon displayed inside the trigger. |
 | `items` | `DropdownMenuItem[]` | Menu actions with optional icons and `default` or `danger` tone. |
 | `className` | `string` | Optional classes on the menu wrapper. |
+
+Use `triggerLabel` for creation menus such as “Add to day”. Existing action menus
+retain their icon-only triggers. The trigger accepts `data-cy`; individual items
+accept `dataCy` for stable automation hooks.
 
 Menu items support arrow, Home, End, Escape, and Tab keys. Destructive actions
 use the error color token and should retain their confirmation step where needed.

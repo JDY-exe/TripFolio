@@ -1,9 +1,10 @@
+import fixture from '../../../cypress/fixtures/polls.json';
+import type { Poll } from '../../../src/queries/polls';
 import { describe, expect, it } from 'vitest';
 import {
   getPollDraftErrors,
-  getPollExpirationError,
   formatPollExpirationInput,
-  getPollWinnerIndexes,
+  getWinningProposal,
   normalizePollReferenceUrl,
 } from '../../../src/pages/trip/polls/pollValidation';
 
@@ -52,28 +53,25 @@ describe('poll draft validation', () => {
     );
   });
 
-  it('requires a future poll expiration and formats ISO timestamps', () => {
-    expect(getPollExpirationError('', 1_700_000_000_000)).toBeUndefined();
-    expect(getPollExpirationError('2024-01-01T12:00', 1_735_689_600_000)).toBe(
-      'Choose a future date and time.',
-    );
+  it('formats expiration values and resolves ties using proposal order', () => {
     expect(formatPollExpirationInput('invalid')).toBe('');
-  });
-
-  it('selects the highest-voted option and all tied winners', () => {
+    const poll = fixture as Poll;
+    expect(getWinningProposal(poll)._id).toBe(poll.options[0]._id);
     expect(
-      getPollWinnerIndexes(
-        ['Museum', 'Hike'],
-        [{ optionIndex: 0 }, { optionIndex: 0 }, { optionIndex: 1 }],
-      ),
-    ).toEqual([0]);
+      getWinningProposal({
+        ...poll,
+        votes: [{ userId: 'a', optionId: poll.options[1]._id }],
+      })._id,
+    ).toBe(poll.options[1]._id);
     expect(
-      getPollWinnerIndexes(
-        ['Museum', 'Hike'],
-        [{ optionIndex: 0 }, { optionIndex: 1 }],
-      ),
-    ).toEqual([0, 1]);
-    expect(getPollWinnerIndexes(['Museum', 'Hike'], [])).toEqual([]);
+      getWinningProposal({
+        ...poll,
+        votes: [
+          { userId: 'a', optionId: poll.options[1]._id },
+          { userId: 'b', optionId: poll.options[0]._id },
+        ],
+      })._id,
+    ).toBe(poll.options[0]._id);
   });
 
   it('canonicalizes valid external links', () => {

@@ -79,6 +79,12 @@
   }
 }
 
+@keyframes poll-bar-enter {
+  from {
+    scale: 0 1;
+  }
+}
+
 .modal-enter {
   animation: modal-fade-in 200ms var(--ease-standard);
 }

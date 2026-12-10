@@ -1,3 +1,7 @@
+import {
+  ItineraryPollNotice,
+  useItineraryPolls,
+} from '../polls/ItineraryPolls';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router';
@@ -27,6 +31,9 @@ import { patchToApi, getFromApi } from '../../../utils/api';
  * @returns The itinerary date, chronological event list, and sidebar details.
  */
 const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
+  const pollContext = useItineraryPolls();
+  const pendingPollCount =
+    pollContext?.polls.filter((poll) => poll.status === 'active').length ?? 0;
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -80,10 +87,9 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
     !itineraryCompleted;
   const completeOnboarding = useMutation({
     mutationFn: () =>
-      patchToApi<{ status: number }, { mask: number }>(
-        '/users/onboarding',
-        { mask: ITINERARY_MASK },
-      ),
+      patchToApi<{ status: number }, { mask: number }>('/users/onboarding', {
+        mask: ITINERARY_MASK,
+      }),
     onSuccess: (result) => {
       queryClient.setQueryData(['onboarding-status', user?.id], result);
       setOnboardingError(null);
@@ -212,13 +218,23 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
         }
       }
 
+      // Keep floating navigation clear of ballots and organizer actions.
+      const visiblePoll = Array.from(
+        itineraryColumn.current?.querySelectorAll('[data-itinerary-poll]') ??
+          [],
+      ).some((card) => {
+        const rect = card.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < window.innerHeight;
+      });
+      if (visiblePoll) newState.show = false;
+
       // Update state only if values changed to prevent unnecessary re-renders
       setPillState((prev) =>
         prev.show !== newState.show ||
-          prev.position !== newState.position ||
-          prev.label !== newState.label ||
-          prev.icon !== newState.icon ||
-          prev.targetDayNumber !== newState.targetDayNumber
+        prev.position !== newState.position ||
+        prev.label !== newState.label ||
+        prev.icon !== newState.icon ||
+        prev.targetDayNumber !== newState.targetDayNumber
           ? newState
           : prev,
       );
@@ -227,7 +243,7 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
     window.addEventListener('scroll', handleScroll, { passive: true });
     handleScroll(); // Check immediately on mount
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [days]);
+  }, [days, pendingPollCount]);
 
   const handleJumpClick = () => {
     const targetElement = document.getElementById(
@@ -354,47 +370,47 @@ const ItineraryView = ({ readOnly = false }: { readOnly?: boolean }) => {
             </Button>
           </div>
         )}
+        <ItineraryPollNotice />
         {/* Essentials board */}
         <TripEssentialsBoard
           tripId={id}
           essentials={trip?.essentials}
           canEdit={!readOnly}
         />
-        {!(eventsError && events.length === 0) &&
-          days.map((date, index) => (
-            <div key={date} id={`day-${index + 1}`}>
-              <ItineraryDaySection
-                key={date}
-                date={date}
-                dayNumber={index + 1}
-                showDayNumber={showDayNumbers}
-                onToggleDayDisplay={() =>
-                  setShowDayNumbers((current) => !current)
-                }
-                events={eventsByDay.get(date) ?? []}
-                eventsLoading={eventsLoading}
-                readOnly={readOnly}
-                itineraryId={itinerary._id}
-                startDate={itinerary.startDate}
-                endDate={itinerary.endDate}
-                onDeleteEvent={(event) => {
-                  setEventToDelete(event);
-                  setDeleteModalOpen(true);
-                }}
-                onEventSaved={() =>
-                  void queryClient.invalidateQueries({
-                    queryKey: eventsQueryKey(itinerary._id),
-                  })
-                }
-                onboardingActive={onboardingActive}
-                onboardingStep={onboardingStep}
-                onboardingNext={() => setOnboardingStep((step) => step + 1)}
-                onboardingFinish={finishOnboarding}
-                onboardingError={onboardingError}
-                onboardingSaving={completeOnboarding.isPending}
-              />
-            </div>
-          ))}
+        {days.map((date, index) => (
+          <div key={date} id={`day-${index + 1}`}>
+            <ItineraryDaySection
+              key={date}
+              date={date}
+              dayNumber={index + 1}
+              showDayNumber={showDayNumbers}
+              onToggleDayDisplay={() =>
+                setShowDayNumbers((current) => !current)
+              }
+              events={eventsByDay.get(date) ?? []}
+              eventsLoading={eventsLoading}
+              readOnly={readOnly}
+              itineraryId={itinerary._id}
+              startDate={itinerary.startDate}
+              endDate={itinerary.endDate}
+              onDeleteEvent={(event) => {
+                setEventToDelete(event);
+                setDeleteModalOpen(true);
+              }}
+              onEventSaved={() =>
+                void queryClient.invalidateQueries({
+                  queryKey: eventsQueryKey(itinerary._id),
+                })
+              }
+              onboardingActive={onboardingActive}
+              onboardingStep={onboardingStep}
+              onboardingNext={() => setOnboardingStep((step) => step + 1)}
+              onboardingFinish={finishOnboarding}
+              onboardingError={onboardingError}
+              onboardingSaving={completeOnboarding.isPending}
+            />
+          </div>
+        ))}
       </section>
       <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-8 lg:self-start">
         <ItineraryDescription itinerary={itinerary} tripId={id} readOnly />

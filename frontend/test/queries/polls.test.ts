@@ -8,20 +8,24 @@ import {
   useCreatePoll,
   useSubmitPollVote,
   useUpdatePoll,
+  useCancelPoll,
+  useRemovePollVote,
   type Poll,
 } from '../../src/queries/polls';
-import { patchToApi, postToApi } from '../../src/utils/api';
-
+import fixture from '../../cypress/fixtures/polls.json';
+import { deleteFromApi, patchToApi, postToApi } from '../../src/utils/api';
 vi.mock('../../src/utils/api', () => ({
   getFromApi: vi.fn(),
   postToApi: vi.fn(),
   patchToApi: vi.fn(),
+  deleteFromApi: vi.fn(),
 }));
-
-const captureCreatePoll = (client: QueryClient) => {
-  let mutation: ReturnType<typeof useCreatePoll>;
+const poll = fixture as Poll;
+/** Captures a real mutation in a query provider. @param client Isolated cache. @param hook Mutation hook. @returns Captured mutation. */
+const capture = <T>(client: QueryClient, hook: () => T): T => {
+  let mutation: T;
   const Probe = () => {
-    mutation = useCreatePoll('trip-1');
+    mutation = hook();
     return null;
   };
   renderToString(
@@ -29,351 +33,173 @@ const captureCreatePoll = (client: QueryClient) => {
   );
   return mutation!;
 };
-
-/**
- * Captures the real poll update mutation under an isolated query provider.
- * @param client - Query client scoped to the test.
- * @returns The captured update mutation.
- */
-const captureUpdatePoll = (client: QueryClient) => {
-  let mutation: ReturnType<typeof useUpdatePoll>;
-  const Probe = () => {
-    mutation = useUpdatePoll('trip-1');
-    return null;
-  };
-  renderToString(
-    createElement(QueryClientProvider, { client }, createElement(Probe)),
-  );
-  return mutation!;
-};
-
-/**
- * Captures the real poll close mutation under an isolated query provider.
- * @param client - Query client scoped to the test.
- * @returns The captured close mutation.
- */
-const captureClosePoll = (client: QueryClient) => {
-  let mutation: ReturnType<typeof useClosePoll>;
-  const Probe = () => {
-    mutation = useClosePoll('trip-1');
-    return null;
-  };
-  renderToString(
-    createElement(QueryClientProvider, { client }, createElement(Probe)),
-  );
-  return mutation!;
-};
-
-/**
- * Captures the real poll vote mutation under an isolated query provider.
- * @param client - Query client scoped to the test.
- * @returns The captured vote mutation.
- */
-const captureSubmitPollVote = (client: QueryClient) => {
-  let mutation: ReturnType<typeof useSubmitPollVote>;
-  const Probe = () => {
-    mutation = useSubmitPollVote('trip-1', 'member-1');
-    return null;
-  };
-  renderToString(
-    createElement(QueryClientProvider, { client }, createElement(Probe)),
-  );
-  return mutation!;
-};
-
 afterEach(() => vi.resetAllMocks());
-
-describe('poll creation mutation', () => {
-  it('adds the created poll to the cache and refreshes the feed', async () => {
+describe('event poll mutations', () => {
+  it('publishes proposals and refreshes polls and itinerary events', async () => {
     const client = new QueryClient();
-    const existing: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
-    };
-    const saved: Poll = {
-      ...existing,
-      _id: 'poll-new',
-      question: 'Which activity?',
-      options: ['Museum', 'Hike'],
-      optionUrls: ['https://www.tripadvisor.com/', ''],
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
-    vi.mocked(postToApi).mockResolvedValue(saved);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
-
+    vi.mocked(postToApi).mockResolvedValue(poll);
     try {
-      const draft = {
-        question: saved.question,
-        options: saved.options,
-        optionUrls: ['https://www.tripadvisor.com/', ''],
-      };
-      await captureCreatePoll(client).mutateAsync(draft);
-      expect(postToApi).toHaveBeenCalledWith('/trip/trip-1/polls', draft);
-      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([
-        saved,
-        existing,
-      ]);
+      await capture(client, () => useCreatePoll(poll.tripId)).mutateAsync(poll);
+      expect(postToApi).toHaveBeenCalledWith(
+        `/trip/${poll.tripId}/polls`,
+        poll,
+      );
+      expect(client.getQueryData(pollsQueryKey(poll.tripId))).toEqual([poll]);
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['events'] });
       expect(invalidate).toHaveBeenCalledWith({
-        queryKey: pollsQueryKey('trip-1'),
+        queryKey: pollsQueryKey(poll.tripId),
       });
     } finally {
       client.clear();
     }
   });
-
-  it('retains the existing cache and does not invalidate after a failure', async () => {
+  it('preserves cached data when publishing fails', async () => {
     const client = new QueryClient();
-    const existing: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
-    vi.mocked(postToApi).mockRejectedValue(new Error('Create failed'));
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
-
+    client.setQueryData(pollsQueryKey(poll.tripId), [poll]);
+    vi.mocked(postToApi).mockRejectedValue(new Error('Offline'));
     try {
       await expect(
-        captureCreatePoll(client).mutateAsync({
-          question: 'Which activity?',
-          options: ['Museum', 'Hike'],
-        }),
-      ).rejects.toThrow('Create failed');
-      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([existing]);
-      expect(invalidate).not.toHaveBeenCalled();
+        capture(client, () => useCreatePoll(poll.tripId)).mutateAsync(poll),
+      ).rejects.toThrow('Offline');
+      expect(client.getQueryData(pollsQueryKey(poll.tripId))).toEqual([poll]);
     } finally {
       client.clear();
     }
   });
-});
-
-describe('poll update mutation', () => {
-  it('replaces the matching poll and refreshes the feed', async () => {
+  it('saves a stable option ID and uses authoritative server ballots', async () => {
     const client = new QueryClient();
-    const existing: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      optionUrls: ['', ''],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
+    const voted = {
+      ...poll,
+      votes: [{ userId: 'viewer', optionId: poll.options[1]._id }],
     };
-    const updated: Poll = {
-      ...existing,
-      question: 'Which activity?',
-      options: ['Museum', 'Gallery'],
-      optionUrls: ['https://example.com/museum', ''],
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
-    vi.mocked(patchToApi).mockResolvedValue(updated);
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
-
+    vi.mocked(postToApi).mockResolvedValue(voted);
     try {
-      const draft = {
-        question: updated.question,
-        options: updated.options,
-        optionUrls: updated.optionUrls,
-      };
-      await captureUpdatePoll(client).mutateAsync({
-        pollId: existing._id,
-        input: draft,
-      });
-      expect(patchToApi).toHaveBeenCalledWith(
-        '/trip/trip-1/polls/poll-existing',
-        draft,
-      );
-      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([updated]);
-      expect(invalidate).toHaveBeenCalledWith({
-        queryKey: pollsQueryKey('trip-1'),
-      });
-    } finally {
-      client.clear();
-    }
-  });
-});
-
-describe('poll close mutation', () => {
-  it('replaces the active poll with the server closed state', async () => {
-    const client = new QueryClient();
-    const active: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
-      votes: [{ userId: 'member-1', optionIndex: 0 }],
-    };
-    const closed: Poll = {
-      ...active,
-      status: 'closed',
-      closedAt: '2026-12-01T12:00:00.000Z',
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [active]);
-    vi.mocked(patchToApi).mockResolvedValue(closed);
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
-
-    try {
-      await captureClosePoll(client).mutateAsync(active._id);
-      expect(patchToApi).toHaveBeenCalledWith(
-        '/trip/trip-1/polls/poll-existing/close',
-        {},
-      );
-      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([closed]);
-      expect(invalidate).toHaveBeenCalledWith({
-        queryKey: pollsQueryKey('trip-1'),
-      });
-    } finally {
-      client.clear();
-    }
-  });
-});
-
-describe('poll vote mutation', () => {
-  it('updates the cached ballot immediately and replaces an existing selection', async () => {
-    const client = new QueryClient();
-    const existing: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
-      votes: [
-        { userId: 'member-1', optionIndex: 0 },
-        { userId: 'member-2', optionIndex: 0 },
-      ],
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
-    let resolveRequest!: (value: {
-      poll: Poll;
-      voteCounts: number[];
-      totalVotes: number;
-      userVote: number;
-    }) => void;
-    vi.mocked(postToApi).mockReturnValue(
-      new Promise((resolve) => {
-        resolveRequest = resolve;
-      }),
-    );
-
-    try {
-      const pending = captureSubmitPollVote(client).mutateAsync({
-        pollId: existing._id,
-        optionIndex: 1,
-      });
-      await vi.waitFor(() =>
-        expect(
-          client.getQueryData<Poll[]>(pollsQueryKey('trip-1'))?.[0].votes,
-        ).toEqual([
-          { userId: 'member-2', optionIndex: 0 },
-          { userId: 'member-1', optionIndex: 1 },
-        ]),
-      );
-
-      resolveRequest({
-        poll: {
-          ...existing,
-          votes: [
-            { userId: 'member-2', optionIndex: 0 },
-            { userId: 'member-1', optionIndex: 1 },
-          ],
-        },
-        voteCounts: [1, 1],
-        totalVotes: 2,
-        userVote: 1,
-      });
-      await pending;
-    } finally {
-      client.clear();
-    }
-  });
-
-  it('restores the previous ballot when submission fails', async () => {
-    const client = new QueryClient();
-    const existing: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
-      votes: [{ userId: 'member-1', optionIndex: 0 }],
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
-    vi.mocked(postToApi).mockRejectedValue(new Error('Vote failed'));
-
-    try {
-      await expect(
-        captureSubmitPollVote(client).mutateAsync({
-          pollId: existing._id,
-          optionIndex: 1,
-        }),
-      ).rejects.toThrow('Vote failed');
-      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([existing]);
-    } finally {
-      client.clear();
-    }
-  });
-
-  it('replaces the matching poll with the server vote result', async () => {
-    const client = new QueryClient();
-    const existing: Poll = {
-      _id: 'poll-existing',
-      tripId: 'trip-1',
-      createdBy: 'owner-1',
-      question: 'Which day?',
-      options: ['Friday', 'Saturday'],
-      status: 'active',
-      createdAt: '2026-11-30T12:00:00.000Z',
-      votes: [],
-    };
-    client.setQueryData(pollsQueryKey('trip-1'), [existing]);
-    vi.mocked(postToApi).mockResolvedValue({
-      poll: {
-        ...existing,
-        votes: [{ userId: 'member-1', optionIndex: 1 }],
-      },
-      voteCounts: [0, 1],
-      totalVotes: 1,
-      userVote: 1,
-    });
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
-
-    try {
-      await captureSubmitPollVote(client).mutateAsync({
-        pollId: existing._id,
-        optionIndex: 1,
+      await capture(client, () => useSubmitPollVote(poll.tripId)).mutateAsync({
+        pollId: poll._id,
+        optionId: poll.options[1]._id,
       });
       expect(postToApi).toHaveBeenCalledWith(
-        '/trip/trip-1/polls/poll-existing/vote',
-        { optionIndex: 1 },
+        `/trip/${poll.tripId}/polls/${poll._id}/vote`,
+        { optionId: poll.options[1]._id },
       );
-      expect(client.getQueryData(pollsQueryKey('trip-1'))).toEqual([
-        {
-          ...existing,
-          votes: [{ userId: 'member-1', optionIndex: 1 }],
-        },
-      ]);
-      expect(invalidate).toHaveBeenCalledWith({
-        queryKey: pollsQueryKey('trip-1'),
-      });
+      expect(client.getQueryData(pollsQueryKey(poll.tripId))).toEqual([voted]);
     } finally {
       client.clear();
     }
   });
+  it('refreshes stale deadline results after a rejected vote without changing the ballot', async () => {
+    const client = new QueryClient();
+    client.setQueryData(pollsQueryKey(poll.tripId), [poll]);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    vi.mocked(postToApi).mockRejectedValue(new Error('Voting ended'));
+    try {
+      await expect(
+        capture(client, () => useSubmitPollVote(poll.tripId)).mutateAsync({
+          pollId: poll._id,
+          optionId: poll.options[0]._id,
+        }),
+      ).rejects.toThrow('Voting ended');
+      expect(invalidate).toHaveBeenCalledWith({
+        queryKey: pollsQueryKey(poll.tripId),
+      });
+      expect(client.getQueryData(pollsQueryKey(poll.tripId))).toEqual([poll]);
+    } finally {
+      client.clear();
+    }
+  });
+  it('refreshes events after closing and preserves the event link', async () => {
+    const client = new QueryClient();
+    const closed = {
+      ...poll,
+      status: 'closed',
+      eventId: 'generated-event',
+      winningOptionId: poll.options[0]._id,
+    };
+    vi.mocked(patchToApi).mockResolvedValue(closed);
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    try {
+      await capture(client, () => useClosePoll(poll.tripId)).mutateAsync(
+        poll._id,
+      );
+      expect(client.getQueryData(pollsQueryKey(poll.tripId))).toEqual([closed]);
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['events'] });
+    } finally {
+      client.clear();
+    }
+  });
+  it('updates and cancels via the trip-scoped API', async () => {
+    const client = new QueryClient();
+    vi.mocked(patchToApi).mockResolvedValue(poll);
+    try {
+      await capture(client, () => useUpdatePoll(poll.tripId)).mutateAsync({
+        pollId: poll._id,
+        input: poll,
+      });
+      expect(patchToApi).toHaveBeenCalledWith(
+        `/trip/${poll.tripId}/polls/${poll._id}`,
+        poll,
+      );
+      await capture(client, () => useCancelPoll(poll.tripId)).mutateAsync(
+        poll._id,
+      );
+      expect(patchToApi).toHaveBeenCalledWith(
+        `/trip/${poll.tripId}/polls/${poll._id}/cancel`,
+        {},
+      );
+    } finally {
+      client.clear();
+    }
+  });
+});
+
+it('removes a vote optimistically before the server responds', async () => {
+  const client = new QueryClient();
+  const voted = {
+    ...poll,
+    votes: [{ userId: 'member', optionId: poll.options[0]._id }],
+  };
+  client.setQueryData(pollsQueryKey(poll.tripId), [voted]);
+  let resolve!: (poll: Poll) => void;
+  vi.mocked(deleteFromApi).mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  try {
+    const pending = capture(client, () =>
+      useRemovePollVote(poll.tripId, 'member'),
+    ).mutateAsync(poll._id);
+    await vi.waitFor(() =>
+      expect(
+        client.getQueryData<Poll[]>(pollsQueryKey(poll.tripId))?.[0].votes,
+      ).toEqual([]),
+    );
+    resolve({ ...voted, votes: [] });
+    await pending;
+    expect(deleteFromApi).toHaveBeenCalledWith(
+      `/trip/${poll.tripId}/polls/${poll._id}/vote`,
+    );
+  } finally {
+    client.clear();
+  }
+});
+it('restores a ballot if removing it fails', async () => {
+  const client = new QueryClient();
+  const voted = {
+    ...poll,
+    votes: [{ userId: 'member', optionId: poll.options[0]._id }],
+  };
+  client.setQueryData(pollsQueryKey(poll.tripId), [voted]);
+  vi.mocked(deleteFromApi).mockRejectedValue(new Error('Offline'));
+  try {
+    await expect(
+      capture(client, () =>
+        useRemovePollVote(poll.tripId, 'member'),
+      ).mutateAsync(poll._id),
+    ).rejects.toThrow('Offline');
+    expect(client.getQueryData(pollsQueryKey(poll.tripId))).toEqual([voted]);
+  } finally {
+    client.clear();
+  }
 });

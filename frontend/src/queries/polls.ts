@@ -1,90 +1,102 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getFromApi, patchToApi, postToApi } from '../utils/api';
+import { deleteFromApi, getFromApi, patchToApi, postToApi } from '../utils/api';
+import type { EventPhotoData } from './events';
+import { eventsQueryKey } from './events';
 
-export interface Poll {
+export interface PollProposal {
+  _id: string;
+  title: string;
+  address: string;
+  placeId?: string | null;
+  eventType: 'activity' | 'restaurant';
+  notes: string;
+  referenceUrl: string;
+}
+export type PollDeadlinePreset =
+  '24hr' | '3days' | 'week' | 'tripStart' | 'custom';
+export interface CreatePollInput {
+  deadlinePreset?: PollDeadlinePreset;
+  question: string;
+  startTime: string;
+  endTime: string;
+  expiresAt: string;
+  options: Omit<PollProposal, '_id'>[];
+}
+export interface Poll extends Omit<CreatePollInput, 'options'> {
   _id: string;
   tripId: string;
   createdBy: string;
-  question: string;
-  options: string[];
-  optionUrls?: string[];
-  status: 'active' | 'closed';
-  expiresAt?: string;
+  options: PollProposal[];
+  votingStartedAt?: string | null;
+  status: 'active' | 'closed' | 'cancelled';
   closedAt?: string;
+  winningOptionId?: string;
+  eventId?: string;
   createdAt: string;
-  votes?: Array<{
-    userId: string;
-    optionIndex: number;
-  }>;
+  votes: { userId: string; optionId: string }[];
 }
 
-export interface SubmitPollVoteResponse {
-  poll: Poll;
-  voteCounts: number[];
-  totalVotes: number;
-  userVote?: number;
-}
-
-export interface CreatePollInput {
-  question: string;
-  options: string[];
-  optionUrls?: string[];
-  expiresAt?: string;
-}
-
-/**
- * Builds the cache key for one trip's active polls.
- * @param tripId - Trip whose polls are cached.
- * @returns The trip-specific poll query key.
- */
+/** Builds the cache key for one trip's member-only polls. @param tripId Trip identifier. @returns A query key. */
 export const pollsQueryKey = (tripId: string) => ['polls', tripId] as const;
 
-/**
- * Loads active polls for an individual trip.
- * @param tripId - Trip identifier; fetching is disabled when absent.
- * @returns The poll query with loading, error, and retry state.
- */
-export const usePolls = (tripId?: string) =>
-  useQuery({
+/** Loads polls while visible, refreshing events when a deadline resolves. @param tripId Trip identifier. @param itineraryId Event collection identifier. @returns Poll query state. */
+export const usePolls = (tripId?: string, itineraryId?: string) => {
+  const client = useQueryClient();
+  return useQuery({
     queryKey: pollsQueryKey(tripId ?? ''),
     queryFn: async () => {
       const polls = await getFromApi<Poll[]>(`/trip/${tripId}/polls`);
-      if (!Array.isArray(polls)) {
-        throw new Error('Expected an array of polls.');
+      if (!Array.isArray(polls)) throw new Error('Expected an array of polls.');
+      const previous = client.getQueryData<Poll[]>(pollsQueryKey(tripId ?? ''));
+      if (
+        polls.some(
+          (poll) =>
+            poll.eventId &&
+            !previous?.some(
+              (item) => item._id === poll._id && item.eventId === poll.eventId,
+            ),
+        )
+      ) {
+        await client.invalidateQueries({
+          queryKey: itineraryId ? eventsQueryKey(itineraryId) : ['events'],
+        });
       }
       return polls;
     },
     enabled: Boolean(tripId),
-  });
-
-/**
- * Creates a poll and updates the trip's cached poll feed immediately.
- * @param tripId - Trip receiving the poll.
- * @returns A mutation accepting a validated poll draft.
- */
-export const useCreatePoll = (tripId: string) => {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: CreatePollInput) =>
-      postToApi<Poll, CreatePollInput>(`/trip/${tripId}/polls`, input),
-    onSuccess: async (poll) => {
-      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) => [
-        poll,
-        ...(current ?? []).filter((item) => item._id !== poll._id),
-      ]);
-      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
-    },
-    retry: 0,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
   });
 };
 
-/**
- * Updates an active poll and synchronizes the cached poll feed.
- * @param tripId - Trip containing the poll.
- * @returns A mutation accepting a poll identifier and validated draft.
- */
-export const useUpdatePoll = (tripId: string) => {
+/** Creates shared mutation feedback for polls and their generated events. @param tripId Trip identifier. @returns Cache synchronization callback. */
+const usePollSync = (tripId: string) => {
   const client = useQueryClient();
+  return async (poll: Poll) => {
+    client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) => [
+      poll,
+      ...(current ?? []).filter((item) => item._id !== poll._id),
+    ]);
+    await Promise.all([
+      client.invalidateQueries({ queryKey: pollsQueryKey(tripId) }),
+      client.invalidateQueries({ queryKey: ['events'] }),
+    ]);
+  };
+};
+
+/** Publishes a validated event poll. @param tripId Trip identifier. @returns Create mutation. */
+export const useCreatePoll = (tripId: string) => {
+  const onSuccess = usePollSync(tripId);
+  return useMutation({
+    mutationFn: (input: CreatePollInput) =>
+      postToApi<Poll, CreatePollInput>(`/trip/${tripId}/polls`, input),
+    onSuccess,
+    retry: 0,
+  });
+};
+/** Saves a poll before its first ballot. @param tripId Trip identifier. @returns Update mutation. */
+export const useUpdatePoll = (tripId: string) => {
+  const onSuccess = usePollSync(tripId);
   return useMutation({
     mutationFn: ({
       pollId,
@@ -97,98 +109,104 @@ export const useUpdatePoll = (tripId: string) => {
         `/trip/${tripId}/polls/${pollId}`,
         input,
       ),
-    onSuccess: async (poll) => {
-      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
-        (current ?? []).map((item) => (item._id === poll._id ? poll : item)),
-      );
-      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
-    },
+    onSuccess,
     retry: 0,
   });
 };
-
-/**
- * Closes an active poll through the authenticated trip API.
- * @param tripId - Trip containing the poll.
- * @returns A mutation that replaces the closed poll in the cache.
- */
+/** Ends voting and creates the winning event. @param tripId Trip identifier. @returns Close mutation. */
 export const useClosePoll = (tripId: string) => {
-  const client = useQueryClient();
+  const onSuccess = usePollSync(tripId);
   return useMutation({
     mutationFn: (pollId: string) =>
-      patchToApi<Poll, Record<string, never>>(
-        `/trip/${tripId}/polls/${pollId}/close`,
-        {},
-      ),
-    onSuccess: async (poll) => {
-      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
-        (current ?? []).map((item) => (item._id === poll._id ? poll : item)),
-      );
-      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
-    },
+      patchToApi<Poll, object>(`/trip/${tripId}/polls/${pollId}/close`, {}),
+    onSuccess,
     retry: 0,
   });
 };
-
-/**
- * Submits or changes the authenticated member's ballot for one poll.
- * @param tripId - Trip containing the poll.
- * @returns A mutation that replaces the matching poll in the cache on success.
- */
-export const useSubmitPollVote = (tripId: string, userId?: string) => {
+/** Cancels a poll without creating an event. @param tripId Trip identifier. @returns Cancellation mutation. */
+export const useCancelPoll = (tripId: string) => {
+  const onSuccess = usePollSync(tripId);
+  return useMutation({
+    mutationFn: (pollId: string) =>
+      patchToApi<Poll, object>(`/trip/${tripId}/polls/${pollId}/cancel`, {}),
+    onSuccess,
+    retry: 0,
+  });
+};
+/** Submits or changes the member's single choice. @param tripId Trip identifier. @returns Vote mutation. */
+export const useSubmitPollVote = (tripId: string) => {
+  const onSuccess = usePollSync(tripId);
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      pollId,
-      optionIndex,
-    }: {
-      pollId: string;
-      optionIndex: number;
-    }) =>
-      postToApi<SubmitPollVoteResponse, { optionIndex: number }>(
+    mutationFn: ({ pollId, optionId }: { pollId: string; optionId: string }) =>
+      postToApi<Poll, { optionId: string }>(
         `/trip/${tripId}/polls/${pollId}/vote`,
-        { optionIndex },
+        { optionId },
       ),
-    onMutate: async ({ pollId, optionIndex }) => {
-      await client.cancelQueries({ queryKey: pollsQueryKey(tripId) });
-      const previous = client.getQueryData<Poll[]>(pollsQueryKey(tripId));
-
-      if (userId) {
-        client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
-          (current ?? []).map((poll) => {
-            if (poll._id !== pollId) return poll;
-            const otherVotes = (poll.votes ?? []).filter(
-              (vote) => String(vote.userId) !== String(userId),
-            );
-            return {
-              ...poll,
-              votes: [
-                ...otherVotes,
-                {
-                  userId,
-                  optionIndex,
-                },
-              ],
-            };
-          }),
-        );
-      }
-
-      return { previous };
-    },
-    onError: (_error, _variables, context) => {
-      if (context?.previous) {
-        client.setQueryData(pollsQueryKey(tripId), context.previous);
-      }
-    },
-    onSuccess: async (result) => {
-      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
-        (current ?? []).map((item) =>
-          item._id === result.poll._id ? result.poll : item,
-        ),
-      );
-      await client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
+    onSuccess,
+    onError: () => {
+      void client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
     },
     retry: 0,
   });
 };
+
+/** Removes a member's ballot immediately, rolling back only that poll if saving fails. @param tripId Trip identifier. @param userId Current member. @returns An optimistic removal mutation. */
+export const useRemovePollVote = (tripId: string, userId?: string) => {
+  const client = useQueryClient();
+  const onSuccess = usePollSync(tripId);
+  return useMutation({
+    mutationFn: (pollId: string) =>
+      deleteFromApi<Poll>(`/trip/${tripId}/polls/${pollId}/vote`),
+    onMutate: async (pollId) => {
+      await client.cancelQueries({ queryKey: pollsQueryKey(tripId) });
+      const previous = client
+        .getQueryData<Poll[]>(pollsQueryKey(tripId))
+        ?.find((poll) => poll._id === pollId);
+      client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
+        current?.map((poll) =>
+          poll._id === pollId
+            ? {
+                ...poll,
+                votes: poll.votes.filter((vote) => vote.userId !== userId),
+              }
+            : poll,
+        ),
+      );
+      return { previous };
+    },
+    onError: (_error, pollId, context) => {
+      if (context?.previous)
+        client.setQueryData<Poll[]>(pollsQueryKey(tripId), (current) =>
+          current?.map((poll) =>
+            poll._id === pollId ? context.previous! : poll,
+          ),
+        );
+      void client.invalidateQueries({ queryKey: pollsQueryKey(tripId) });
+    },
+    onSuccess,
+    retry: 0,
+  });
+};
+
+/** Loads a proposal's selected-place photo only when its card approaches the viewport. @param tripId Trip identifier. @param pollId Poll identifier. @param optionId Proposal identifier. @param placeId Matched place, if present. @param enabled Whether the card is visible. @returns Short-lived photo query state. */
+export const usePollOptionPhoto = (
+  tripId: string,
+  pollId: string,
+  optionId: string,
+  placeId: string | null | undefined,
+  enabled: boolean,
+) =>
+  useQuery({
+    queryKey: ['poll-option-photo', tripId, pollId, optionId, placeId],
+    queryFn: () =>
+      getFromApi<{ photo: EventPhotoData | null }>(
+        `/trip/${tripId}/polls/${pollId}/options/${optionId}/photo`,
+      ),
+    enabled: Boolean(placeId) && enabled,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });

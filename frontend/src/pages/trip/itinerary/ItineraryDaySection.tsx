@@ -1,5 +1,8 @@
+import { CalendarDays, ListChecks, Plus } from 'lucide-react';
+import { useItineraryPolls } from '../polls/ItineraryPolls';
+import PollBallot from '../polls/PollBallot';
 import { useState } from 'react';
-import { Skeleton, Text } from '../../../components/common';
+import { DropdownMenu, Skeleton, Text } from '../../../components/common';
 import type { EventData } from '../../../queries/events';
 import AddNewEventCard from './AddNewEventCard';
 import EventCard from './EventCard';
@@ -54,6 +57,27 @@ const ItineraryDaySection = ({
     null,
   );
 
+  const pollContext = useItineraryPolls();
+  const dayPolls = (pollContext?.polls ?? []).filter(
+    (poll) => poll.status === 'active' && poll.startTime.slice(0, 10) === date,
+  );
+  const timeline = [
+    ...events.map((event) => ({
+      kind: 'event' as const,
+      event,
+      startTime: event.startTime,
+      id: event._id,
+    })),
+    ...dayPolls.map((poll) => ({
+      kind: 'poll' as const,
+      poll,
+      startTime: poll.startTime,
+      id: poll._id,
+    })),
+  ].sort(
+    (a, b) =>
+      a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id),
+  );
   const day = new Date(`${date}T00:00:00Z`);
   const month = day.toLocaleDateString('en-US', {
     timeZone: 'UTC',
@@ -85,9 +109,7 @@ const ItineraryDaySection = ({
             the day they belong to.
           </Text>
           <div className="mt-4 flex justify-end">
-            <button onClick={onboardingNext}>
-              Next
-            </button>
+            <button onClick={onboardingNext}>Next</button>
           </div>
         </div>
       )}
@@ -121,6 +143,8 @@ const ItineraryDaySection = ({
           {!eventsLoading && (
             <Text color="muted" variant="caption" className="mt-1">
               {events.length} {events.length === 1 ? 'event' : 'events'}
+              {dayPolls.length > 0 &&
+                ` · ${dayPolls.length} ${dayPolls.length === 1 ? 'poll' : 'polls'}`}
             </Text>
           )}
         </div>
@@ -130,17 +154,55 @@ const ItineraryDaySection = ({
           <EventSkeletonCard />
         </div>
       )}
-      {!eventsLoading && events.length > 0 && (
+      {timeline.length > 0 && (
         <div className="mt-6 flex flex-col gap-4">
-          {events.map((event) => (
-            <EventCard
-              key={event._id}
-              event={event}
-              onEdit={readOnly ? undefined : setEventBeingEdited}
-              onDelete={onDeleteEvent}
-              readOnly={readOnly}
-            />
-          ))}
+          {timeline.map((item) => {
+            const sourcePoll =
+              item.kind === 'event'
+                ? pollContext?.polls.find(
+                    (poll) =>
+                      poll._id === item.event.sourcePollId &&
+                      poll.status === 'closed',
+                  )
+                : undefined;
+            return (
+              <div key={`${item.kind}-${item.id}`}>
+                {item.kind === 'event' && (
+                  <EventCard
+                    event={item.event}
+                    onEdit={readOnly ? undefined : setEventBeingEdited}
+                    onDelete={onDeleteEvent}
+                    onViewPollResults={
+                      sourcePoll && pollContext
+                        ? () => pollContext.showResults(sourcePoll)
+                        : undefined
+                    }
+                    readOnly={readOnly}
+                  />
+                )}
+                {item.kind === 'poll' && pollContext && (
+                  <PollBallot
+                    archived={pollContext.trip.archived}
+                    poll={item.poll}
+                    tripId={pollContext.trip._id}
+                    canVote={pollContext.canVote}
+                    canEdit={
+                      pollContext.canCreate &&
+                      item.poll.createdBy === pollContext.userId &&
+                      item.poll.votes.length === 0 &&
+                      !item.poll.votingStartedAt
+                    }
+                    canClose={
+                      !pollContext.trip.archived &&
+                      (item.poll.createdBy === pollContext.userId ||
+                        pollContext.trip.currentUserRole === 'owner')
+                    }
+                    onEdit={() => pollContext.edit(item.poll)}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
       {!readOnly && eventBeingEdited && (
@@ -156,19 +218,52 @@ const ItineraryDaySection = ({
         />
       )}
       {!readOnly && !eventsLoading && (
-        <AddNewEventCard
-          itineraryId={itineraryId}
-          startDate={startDate}
-          endDate={endDate}
-          date={date}
-          onCreated={() => onEventSaved?.()}
-          onboardingActive={onboardingActive && dayNumber === 1}
-          onboardingStep={onboardingStep}
-          onboardingNext={onboardingNext}
-          onboardingFinish={onboardingFinish}
-          onboardingError={onboardingError}
-          onboardingSaving={onboardingSaving}
-        />
+        <div className="mt-4 grid justify-items-center">
+          <AddNewEventCard
+            renderTrigger={(openEditor) => (
+              <DropdownMenu
+                label={`Add to day ${dayNumber}`}
+                triggerLabel="Add to day"
+                icon={<Plus aria-hidden size={18} />}
+                data-cy={`add-to-day-${date}`}
+                className={
+                  onboardingActive && onboardingStep === 1 && dayNumber === 1
+                    ? 'z-[50] rounded-full bg-surface ring-4 ring-primary'
+                    : undefined
+                }
+                items={[
+                  {
+                    label: 'Event',
+                    icon: <CalendarDays aria-hidden size={18} />,
+                    dataCy: `add-event-${date}`,
+                    onSelect: openEditor,
+                  },
+                  ...(pollContext?.canCreate
+                    ? [
+                        {
+                          label: 'Group poll',
+                          icon: <ListChecks aria-hidden size={18} />,
+                          dataCy: `create-poll-${date}`,
+                          onSelect: () => pollContext.create(date),
+                        },
+                      ]
+                    : []),
+                ]}
+              />
+            )}
+            itineraryId={itineraryId}
+            startDate={startDate}
+            endDate={endDate}
+            date={date}
+            onCreated={() => onEventSaved?.()}
+            onboardingActive={onboardingActive && dayNumber === 1}
+            onboardingStep={onboardingStep}
+            onboardingNext={onboardingNext}
+            onboardingFinish={onboardingFinish}
+            onboardingError={onboardingError}
+            onboardingSaving={onboardingSaving}
+          />
+        </div>
       )}
     </section>
   );

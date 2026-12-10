@@ -1,66 +1,52 @@
-const mongoose = require('mongoose');
-const { normalizePollReferenceUrl } = require('../utils/pollReferenceUrl');
+const mongoose = require("mongoose");
 
+const proposalSchema = new mongoose.Schema({
+  title: { type: String, required: true, trim: true, maxlength: 120 },
+  address: { type: String, required: true, trim: true, maxlength: 1000 },
+  placeId: { type: String, default: null },
+  eventType: { type: String, enum: ["activity", "restaurant"], required: true },
+  lat: Number,
+  lng: Number,
+  notes: { type: String, default: "", maxlength: 5000 },
+  referenceUrl: { type: String, default: "" },
+});
 const pollSchema = new mongoose.Schema(
   {
     tripId: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'Trip',
+      ref: "Trip",
       required: true,
       index: true,
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
+      ref: "User",
       required: true,
     },
-    question: {
+    question: { type: String, required: true, trim: true, maxlength: 160 },
+    startTime: { type: Date, required: true },
+    endTime: { type: Date, required: true },
+    deadlinePreset: {
       type: String,
-      required: true,
-      trim: true,
-      maxlength: 160,
+      enum: ["24hr", "3days", "week", "tripStart", "custom"],
+      default: "custom",
     },
+    votingStartedAt: { type: Date, default: null },
+    expiresAt: { type: Date, required: true },
     options: {
-      type: [String],
-      required: true,
-      validate: {
-        validator: (options) =>
-          options.length >= 2 &&
-          options.length <= 6 &&
-          options.every(
-            (option) =>
-              option.trim().length > 0 && option.trim().length <= 120,
-          ) &&
-          new Set(options.map((option) => option.trim().toLowerCase())).size ===
-            options.length,
-        message: 'Polls require two to six unique, non-empty options.',
-      },
-    },
-    optionUrls: {
-      type: [String],
-      default: [],
-      validate: {
-        validator: function validateOptionUrls(urls) {
-          if (urls.length === 0) return true;
-          return (
-            urls.length === this.options.length &&
-            urls.every((url) => !normalizePollReferenceUrl(url).error)
-          );
-        },
-        message: 'Reference links must be valid HTTP or HTTPS URLs.',
-      },
+      type: [proposalSchema],
+      validate: (value) => value.length >= 2 && value.length <= 6,
     },
     status: {
       type: String,
-      enum: ['active', 'closed'],
-      default: 'active',
+      enum: ["active", "closed", "cancelled"],
+      default: "active",
     },
-    expiresAt: {
-      type: Date,
-      default: null,
-    },
-    closedAt: {
-      type: Date,
+    closedAt: { type: Date, default: null },
+    winningOptionId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    eventId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Event",
       default: null,
     },
     votes: {
@@ -68,20 +54,16 @@ const pollSchema = new mongoose.Schema(
         {
           userId: {
             type: mongoose.Schema.Types.ObjectId,
-            ref: 'User',
+            ref: "User",
             required: true,
           },
-          optionIndex: {
-            type: Number,
-            required: true,
-            min: 0,
-          },
+          optionId: { type: mongoose.Schema.Types.ObjectId, required: true },
         },
       ],
       default: [],
     },
   },
-  { timestamps: true },
+  { timestamps: true, optimisticConcurrency: true },
 );
-
-module.exports = mongoose.model('Poll', pollSchema);
+pollSchema.index({ status: 1, expiresAt: 1 });
+module.exports = mongoose.model("Poll", pollSchema);

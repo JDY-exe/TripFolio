@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Button, Modal, TextArea, TextField } from '../../../components/common';
@@ -16,6 +16,7 @@ import FlightReservationForm from '../logistics/flights/FlightReservationForm';
 import EventPlaceField from './EventPlaceField';
 
 interface AddNewEventCardProps {
+  renderTrigger?: (openEditor: () => void) => ReactNode;
   itineraryId: string;
   startDate: string;
   endDate: string;
@@ -75,6 +76,7 @@ const createEventDraft = (event?: EventData): EventDraft => ({
  * @returns The add-event card and its controlled creation modal.
  */
 const AddNewEventCard = ({
+  renderTrigger,
   itineraryId,
   startDate,
   endDate,
@@ -192,24 +194,24 @@ const AddNewEventCard = ({
       );
       const savedEvent = event
         ? await saveChecked<EventData>(
-          `/event/${event._id}`,
-          createCheckedPatch(
-            {
-              ...snapshot.original!,
-              reservationMade: snapshot.original?.reservationMade ?? false,
-              cost: snapshot.original?.cost ?? 0,
-            },
-            editable,
-            [['address', 'placeId']],
-          ),
-          {},
-          (current, changes) =>
-            snapshot.rebase(current as unknown as EventData, changes),
-        )
+            `/event/${event._id}`,
+            createCheckedPatch(
+              {
+                ...snapshot.original!,
+                reservationMade: snapshot.original?.reservationMade ?? false,
+                cost: snapshot.original?.cost ?? 0,
+              },
+              editable,
+              [['address', 'placeId']],
+            ),
+            {},
+            (current, changes) =>
+              snapshot.rebase(current as unknown as EventData, changes),
+          )
         : await postToApi<EventData>('/event', {
-          itineraryID: itineraryId,
-          ...payload,
-        });
+            itineraryID: itineraryId,
+            ...payload,
+          });
       await queryClient.invalidateQueries({ queryKey: ['reservation-events'] });
       onCreated(savedEvent);
       setIsOpen(false);
@@ -224,33 +226,37 @@ const AddNewEventCard = ({
     }
   };
 
+  /** Opens the event editor and advances its guided introduction when needed. @returns Nothing. */
+  const openEditor = () => {
+    setIsOpen(true);
+    if (onboardingActive && onboardingStep === 1) onboardingNext?.();
+  };
+
   return (
     <>
       {onboardingActive && onboardingStep === 1 && (
-        <div className="relative z-[50] mb-3 rounded-xl bg-surface p-5 ring-4 ring-primary shadow-xl">
+        <div className="relative z-[50] mb-3 w-full rounded-xl bg-surface p-5 ring-4 ring-primary shadow-xl">
           <h3 className="text-lg font-semibold text-on-surface">
             Add an event
           </h3>
           <p className="mt-2 text-sm text-on-surface-variant">
-            Add activities, restaurants, and other plans to this day of your trip.
-            Select this button to see how creating an event works.
+            {renderTrigger
+              ? 'Choose Add to day, then Event to add an activity, restaurant, or other plan.'
+              : 'Add activities, restaurants, and other plans to this day of your trip. Select this button to see how creating an event works.'}
           </p>
         </div>
-      )}{!event && (
+      )}
+      {!event && renderTrigger && renderTrigger(openEditor)}
+      {!event && !renderTrigger && (
         <button
           data-cy={`add-event-${date}`}
           type="button"
-          onClick={() => {
-            setIsOpen(true);
-
-            if (onboardingActive && onboardingStep === 1) {
-              onboardingNext?.();
-            }
-          }}
-          className={`mt-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-transparent py-4 text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary ${onboardingActive && onboardingStep === 1
-            ? 'relative z-[50] rounded-xl bg-surface ring-4 ring-primary shadow-xl'
-            : ''
-            }`}
+          onClick={openEditor}
+          className={`mt-6 w-full py-4 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-transparent text-on-surface-variant transition-colors hover:bg-surface-container hover:text-primary ${
+            onboardingActive && onboardingStep === 1
+              ? 'relative z-[50] rounded-xl bg-surface ring-4 ring-primary shadow-xl'
+              : ''
+          }`}
         >
           <Plus size={20} />
           <span className="font-medium">Add Event</span>
@@ -299,10 +305,21 @@ const AddNewEventCard = ({
             </p>
 
             <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-on-surface-variant">
-              <li><strong>Event type:</strong> Choose what kind of event you're adding.</li>
-              <li><strong>Title:</strong> Give your event a name.</li>
-              <li><strong>Location:</strong> Search for or enter where it will happen.</li>
-              <li><strong>Start and end time:</strong> Set how long the event will last.</li>
+              <li>
+                <strong>Event type:</strong> Choose what kind of event you're
+                adding.
+              </li>
+              <li>
+                <strong>Title:</strong> Give your event a name.
+              </li>
+              <li>
+                <strong>Location:</strong> Search for or enter where it will
+                happen.
+              </li>
+              <li>
+                <strong>Start and end time:</strong> Set how long the event will
+                last.
+              </li>
             </ul>
 
             {onboardingError && (

@@ -311,7 +311,7 @@ describe('archived trips reuse shared views', () => {
     );
     cy.contains(fixture.event.title).should('be.visible');
     cy.get('[data-cy="share-archived-trip-open"]').should('not.exist');
-    cy.get('[data-cy^="add-event-"]').should('not.exist');
+    cy.get('[data-cy^="add-to-day-"]').should('not.exist');
     cy.get('[data-cy^="edit-event-"]').should('not.exist');
     cy.get('[data-cy^="delete-event-"]').should('not.exist');
 
@@ -354,7 +354,7 @@ describe('archived trips reuse shared views', () => {
       fixture.trip.name,
     );
     cy.contains(fixture.event.title).should('be.visible');
-    cy.get('[data-cy^="add-event-"]').should('not.exist');
+    cy.get('[data-cy^="add-to-day-"]').should('not.exist');
     cy.get('[data-cy="description-edit"]').should('not.exist');
     cy.get('[data-cy^="edit-event-"]').should('not.exist');
     cy.get('[data-cy^="delete-event-"]').should('not.exist');
@@ -502,7 +502,7 @@ describe('archived trips reuse shared views', () => {
       'contain.text',
       fixture.trip.name,
     );
-    cy.get('[data-cy^="add-event-"]').should('not.exist');
+    cy.get('[data-cy^="add-to-day-"]').should('not.exist');
     cy.get('[data-cy="description-edit"]').should('not.exist');
   });
 
@@ -531,6 +531,6 @@ describe('archived trips reuse shared views', () => {
     cy.location('pathname').should('eq', `/trip/${fixture.trip._id}`);
     cy.get('[data-cy="nav-itinerary"]').click();
     cy.get('[data-cy="description-edit"]').should('not.exist');
-    cy.get('[data-cy="add-event-2030-04-01"]').should('be.visible');
+    cy.get('[data-cy="add-to-day-2030-04-01"]').should('be.visible');
   });
 });
