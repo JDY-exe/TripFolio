@@ -2,8 +2,12 @@ const Event = require('../models/event');
 const Itinerary = require('../models/itinerary');
 const Trip = require('../models/trip');
 const { canReadTrip } = require('../utils/tripAccess');
-const { geocodeAddress } = require('../utils/mapGeocoding');
-const { getEventCoordinates, lookupPlaceCoordinates } = require('../utils/eventCoordinates');
+const { geocodeAddressDetails } = require('../utils/mapGeocoding');
+const {
+  getEventCoordinates,
+  lookupPlaceDetails,
+  toEventLocationFields,
+} = require('../utils/eventCoordinates');
 
 /** Returns saved coordinates, resolving older selected places by ID when needed.
  * @param {object} req - Authenticated request containing the event ID.
@@ -21,12 +25,14 @@ const getEventLocation = async (req, res) => {
     const address = event.address || '';
     const saved = getEventCoordinates(event);
     if (saved) return res.json({ location: saved });
-    const location = event.placeId
-      ? await lookupPlaceCoordinates(event.placeId)
-      : await geocodeAddress(address);
-    // Do not attach coordinates to a place changed while lookup was running.
-    if (location) await Event.updateOne(
-      { _id: event._id, address: event.address, placeId: event.placeId }, { $set: location },
+    const details = event.placeId
+      ? await lookupPlaceDetails(event.placeId)
+      : await geocodeAddressDetails(address);
+    const location = details?.coords ?? null;
+    const fields = toEventLocationFields(details);
+    // Do not attach coordinates or place metadata to a place changed while lookup was running.
+    if (Object.keys(fields).length > 0) await Event.updateOne(
+      { _id: event._id, address: event.address, placeId: event.placeId }, { $set: fields },
     );
     return res.json({ location });
   } catch {

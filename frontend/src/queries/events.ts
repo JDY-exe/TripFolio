@@ -68,9 +68,14 @@ export const useEvents = (itineraryId?: string) => {
   return { events, isPending, isError, refetch };
 };
 
-/** Loads a short-lived Google place photo only when its event card is visible.
+/** Active-session cache durations for short-lived Google place photo URIs (in-memory only). */
+export const PLACE_PHOTO_STALE_TIME_MS = 15 * 60 * 1000;
+export const PLACE_PHOTO_GC_TIME_MS = 30 * 60 * 1000;
+
+/** Loads a short-lived Google place photo only when its event card is visible,
+ * reusing the result in memory across events and tabs for the active session.
  * @param eventId - Event whose selected place supplies the photo.
- * @param placeId - Selected Google place ID, used to refresh when the match changes.
+ * @param placeId - Selected Google place ID, shared as the session cache key.
  * @param enabled - Whether the event has a place and is near the viewport.
  * @returns Photo details, if the place has a usable image.
  */
@@ -80,13 +85,13 @@ export const useEventPhoto = (
   enabled: boolean,
 ) => {
   const { data, isPending } = useQuery({
-    queryKey: ['event-photo', eventId, placeId],
+    queryKey: ['place-photo', placeId ?? eventId],
     queryFn: () =>
       getFromApi<{ photo: EventPhotoData | null }>(`/event/${eventId}/photo`),
-    enabled,
+    enabled: Boolean(placeId) && enabled,
     retry: false,
-    staleTime: 0,
-    gcTime: 0,
+    staleTime: PLACE_PHOTO_STALE_TIME_MS,
+    gcTime: PLACE_PHOTO_GC_TIME_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });

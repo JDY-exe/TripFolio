@@ -1,5 +1,16 @@
 const mongoose = require("mongoose");
 
+const proposalPlaceLocationSchema = new mongoose.Schema(
+  {
+    city: { type: String, default: null },
+    region: { type: String, default: null },
+    country: { type: String, default: null },
+    countryCode: { type: String, default: null },
+    continent: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 const proposalSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 120 },
   address: { type: String, required: true, trim: true, maxlength: 1000 },
@@ -7,6 +18,8 @@ const proposalSchema = new mongoose.Schema({
   eventType: { type: String, enum: ["activity", "restaurant"], required: true },
   lat: Number,
   lng: Number,
+  placeLocation: { type: proposalPlaceLocationSchema, default: null },
+  locationSearchTerms: { type: [String], default: [] },
   notes: { type: String, default: "", maxlength: 5000 },
   referenceUrl: { type: String, default: "" },
 });

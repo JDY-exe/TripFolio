@@ -350,7 +350,7 @@ const getUserPublicTrips = async (req, res) => {
       ownerId: user._id,
       isPublic: true
     })
-      .select("_id name location startDate endDate")
+      .select("_id name startDate endDate")
       .sort({ createdAt: -1 })
       .lean();
 
@@ -359,7 +359,6 @@ const getUserPublicTrips = async (req, res) => {
       trips: trips.map((trip) => ({
         tripId: String(trip._id),
         name: trip.name,
-        location: trip.location,
         startDate: trip.startDate,
         endDate: trip.endDate
       }))

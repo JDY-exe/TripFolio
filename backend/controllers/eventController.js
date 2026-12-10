@@ -14,8 +14,33 @@ const {
   canReadTrip,
   getTripRole,
 } = require("../utils/tripAccess");
-const { tryPlaceCoordinates } = require("../utils/eventCoordinates");
+const {
+  tryPlaceDetails,
+  toEventLocationFields,
+} = require("../utils/eventCoordinates");
+const { geocodeAddressDetails } = require("../utils/mapGeocoding");
 const { checkedUpdate, checkedDelete } = require("../utils/checkedUpdate");
+
+/** Lazily enriches custom-address events without blocking save responses. */
+const scheduleCustomAddressEnrichment = (event) => {
+  if (
+    mongoose.connection.readyState !== 1 ||
+    !event?._id ||
+    event.placeId ||
+    !event.address?.trim()
+  ) {
+    return;
+  }
+  const { _id, address, placeId } = event;
+  void geocodeAddressDetails(address)
+    .then(async (details) => {
+      const fields = toEventLocationFields(details);
+      if (Object.keys(fields).length > 0) {
+        await Event.updateOne({ _id, address, placeId }, { $set: fields });
+      }
+    })
+    .catch(() => {});
+};
 const editableFields = [
   "title",
   "placeId",
@@ -100,13 +125,13 @@ const createEvent = async (req, res) => {
       validateActions(booking, [{ eventType, startTime, endTime }], trip);
       location = actionLocation(booking, eventType);
     }
-    const coordinates = await tryPlaceCoordinates(location.placeId || placeId);
+    const placeDetails = await tryPlaceDetails(location.placeId || placeId);
     const newEvent = new Event({
       itineraryID,
       title: title || "New Event",
       placeId: placeId || undefined,
       address,
-      ...coordinates,
+      ...placeDetails,
       startTime,
       endTime,
       notes: notes || "",
@@ -133,11 +158,17 @@ const createEvent = async (req, res) => {
           currentLocation.address !== newEvent.address ||
           currentLocation.placeId !== newEvent.placeId
         )
-          newEvent.set({ lat: null, lng: null });
+          newEvent.set({
+            lat: null,
+            lng: null,
+            placeLocation: null,
+            locationSearchTerms: [],
+          });
         newEvent.set({ title: current.name, ...currentLocation });
         await newEvent.save({ session });
       });
     } else await newEvent.save();
+    scheduleCustomAddressEnrichment(newEvent);
     if (newEvent.cost > 0) {
       await Expense.create({
         tripId: trip._id,
@@ -193,7 +224,9 @@ const getEventPhoto = async (req, res) => {
     res.json({ photo });
   } catch (error) {
     console.error("Event photo lookup failed:", error);
-    res.status(error.status || 502).json({ message: "Could not load place photo" });
+    res.status(error.status || 502).json({
+      message: error.status ? error.message : "Could not load place photo",
+    });
   }
 };
 const updateEvent = async (req, res) => {
@@ -258,13 +291,21 @@ const updateEvent = async (req, res) => {
             merged.set({
               lat: null,
               lng: null,
-              ...(await tryPlaceCoordinates(merged.placeId)),
+              placeLocation: null,
+              locationSearchTerms: [],
+              ...(await tryPlaceDetails(merged.placeId)),
             });
         },
       });
     const updatedEvent = event.reservation
       ? await mongoose.connection.transaction(persist)
       : await persist();
+    if (
+      updatedEvent.address !== event.address ||
+      updatedEvent.placeId !== event.placeId
+    ) {
+      scheduleCustomAddressEnrichment(updatedEvent);
+    }
     if (updatedEvent.cost > 0) {
       const trip = await findEventTrip(updatedEvent);
       await Expense.findOneAndUpdate(

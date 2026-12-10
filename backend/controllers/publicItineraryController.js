@@ -4,14 +4,21 @@ const Friendship = require("../models/Friendship");
 const Itinerary = require("../models/itinerary");
 const Trip = require("../models/trip");
 const User = require("../models/User");
+const {
+  normalizeLocationTerm,
+  getNarrowestLocationLabel,
+} = require("../utils/tripLocations");
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 20;
+const VALID_FEED_SCOPES = new Set(["all", "friends"]);
+const VALID_FEED_SORTS = new Set(["top", "recent"]);
 
 /**
- * Fetches one page of public itineraries, ranking friends before other authors.
- * MongoDB filters and paginates the joined trip/itinerary records so private
- * trips and trips without itineraries never enter the response.
+ * Fetches one page of public itineraries with optional location, scope, and
+ * deterministic sort parameters. MongoDB filters and paginates the joined
+ * trip/itinerary records so private trips and trips without itineraries never
+ * enter the response.
  *
  * @param {import("express").Request} req - Authenticated feed request.
  * @param {import("express").Response} res - HTTP response to populate.
@@ -29,6 +36,23 @@ const getPublicItineraryFeed = async (req, res) => {
     ) {
       return res.status(400).json({ message: "Invalid feed pagination" });
     }
+
+    const scope =
+      typeof req.query.scope === "string" && req.query.scope.trim()
+        ? req.query.scope.trim().toLowerCase()
+        : "all";
+    if (!VALID_FEED_SCOPES.has(scope)) {
+      return res.status(400).json({ message: "Invalid feed scope" });
+    }
+
+    const sort =
+      typeof req.query.sort === "string" && req.query.sort.trim()
+        ? req.query.sort.trim().toLowerCase()
+        : "top";
+    if (!VALID_FEED_SORTS.has(sort)) {
+      return res.status(400).json({ message: "Invalid feed sort" });
+    }
+
     const location =
       typeof req.query.location === "string"
         ? req.query.location.trim()
@@ -37,15 +61,28 @@ const getPublicItineraryFeed = async (req, res) => {
     const locationMatch = {};
 
     if (location) {
-      const escapedLocation = location.replace(
+      const normalizedLocation = normalizeLocationTerm(location);
+      if (!normalizedLocation) {
+        return res.status(200).json({ items: [], nextPage: null });
+      }
+      const escapedLocation = normalizedLocation.replace(
         /[.*+?^${}()|[\]\\]/g,
         "\\$&"
       );
 
-      locationMatch.location = {
-        $regex: escapedLocation,
-        $options: "i"
-      };
+      const matchingItineraryIds = await Event.distinct("itineraryID", {
+        locationSearchTerms: { $regex: escapedLocation },
+      });
+      const matchingTripIds =
+        matchingItineraryIds.length > 0
+          ? await Itinerary.distinct("tripId", {
+              _id: { $in: matchingItineraryIds },
+            })
+          : [];
+      if (matchingTripIds.length === 0) {
+        return res.status(200).json({ items: [], nextPage: null });
+      }
+      locationMatch._id = { $in: matchingTripIds };
     }
 
     const pageSize = Math.min(requestedPageSize, MAX_PAGE_SIZE);
@@ -73,6 +110,22 @@ const getPublicItineraryFeed = async (req, res) => {
       .filter(mongoose.isValidObjectId)
       .map((id) => new mongoose.Types.ObjectId(id));
 
+    const scopeMatch =
+      scope === "friends" ? { ownerId: { $in: friendObjectIds } } : {};
+
+    const sortStage =
+      sort === "recent"
+        ? {
+            "itinerary.createdAt": -1,
+            _id: 1,
+          }
+        : {
+            votes: -1,
+            isFriend: -1,
+            "itinerary.createdAt": -1,
+            _id: 1,
+          };
+
     const upvotedTripIds = new Set(
       (user.upvotedTrips || []).map(String)
     );
@@ -85,7 +138,8 @@ const getPublicItineraryFeed = async (req, res) => {
         {
           $match: {
             isPublic: true,
-            ...locationMatch
+            ...locationMatch,
+            ...scopeMatch,
           }
         },
         {
@@ -109,12 +163,7 @@ const getPublicItineraryFeed = async (req, res) => {
         { $unwind: { path: "$owner", preserveNullAndEmptyArrays: true } },
         { $addFields: { isFriend: { $in: ["$ownerId", friendObjectIds] } } },
         {
-          $sort: {
-            votes: -1,
-            isFriend: -1,
-            "itinerary.createdAt": -1,
-            _id: 1
-          }
+          $sort: sortStage,
         },
         { $skip: page * pageSize },
         { $limit: pageSize + 1 },
@@ -124,7 +173,7 @@ const getPublicItineraryFeed = async (req, res) => {
             let: { itineraryId: "$itinerary._id" },
             pipeline: [
               { $match: { $expr: { $eq: ["$itineraryID", "$$itineraryId"] } } },
-              { $limit: 1 },
+              { $project: { _id: 1, placeLocation: 1 } },
             ],
             as: "itineraryEvents",
           },
@@ -134,6 +183,29 @@ const getPublicItineraryFeed = async (req, res) => {
             _id: 0,
             tripId: "$_id",
             tripName: "$name",
+            itineraryLocations: "$itineraryEvents.placeLocation",
+            archived: { $ifNull: ["$archived", false] },
+            hasCover: { $ne: [{ $ifNull: ["$profilePictureId", null] }, null] },
+            travelerCount: {
+              $size: {
+                $setDifference: [
+                  {
+                    $setUnion: [
+                      { $ifNull: ["$users", []] },
+                      {
+                        $cond: [
+                          { $ne: [{ $ifNull: ["$ownerId", null] }, null] },
+                          ["$ownerId"],
+                          [],
+                        ],
+                      },
+                    ],
+                  },
+                  { $ifNull: ["$hiddenUsers", []] },
+                ],
+              },
+            },
+            eventCount: { $size: "$itineraryEvents" },
             tripStartDate: "$startDate",
             tripEndDate: "$endDate",
             isFriend: 1,
@@ -184,8 +256,9 @@ const getPublicItineraryFeed = async (req, res) => {
     const hasMore = records.length > pageSize;
     const items = hasMore ? records.slice(0, pageSize) : records;
     return res.status(200).json({
-      items: items.map((item) => ({
+      items: items.map(({ itineraryLocations, ...item }) => ({
         ...item,
+        location: getNarrowestLocationLabel(itineraryLocations),
         hasUpvoted: upvotedTripIds.has(String(item.tripId)),
         hasDownvoted: downvotedTripIds.has(String(item.tripId)),
       })),

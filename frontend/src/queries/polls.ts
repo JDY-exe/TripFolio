@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { deleteFromApi, getFromApi, patchToApi, postToApi } from '../utils/api';
-import type { EventPhotoData } from './events';
+import {
+  PLACE_PHOTO_GC_TIME_MS,
+  PLACE_PHOTO_STALE_TIME_MS,
+  type EventPhotoData,
+} from './events';
 import { eventsQueryKey } from './events';
 
 export interface PollProposal {
@@ -189,7 +193,15 @@ export const useRemovePollVote = (tripId: string, userId?: string) => {
   });
 };
 
-/** Loads a proposal's selected-place photo only when its card approaches the viewport. @param tripId Trip identifier. @param pollId Poll identifier. @param optionId Proposal identifier. @param placeId Matched place, if present. @param enabled Whether the card is visible. @returns Short-lived photo query state. */
+/** Loads a proposal's selected-place photo only when its card approaches the viewport,
+ * reusing the result in memory across the active session.
+ * @param tripId Trip identifier.
+ * @param pollId Poll identifier.
+ * @param optionId Proposal identifier.
+ * @param placeId Matched place, if present.
+ * @param enabled Whether the card is visible.
+ * @returns Short-lived photo query state.
+ */
 export const usePollOptionPhoto = (
   tripId: string,
   pollId: string,
@@ -198,15 +210,15 @@ export const usePollOptionPhoto = (
   enabled: boolean,
 ) =>
   useQuery({
-    queryKey: ['poll-option-photo', tripId, pollId, optionId, placeId],
+    queryKey: ['place-photo', placeId ?? `${pollId}:${optionId}`],
     queryFn: () =>
       getFromApi<{ photo: EventPhotoData | null }>(
         `/trip/${tripId}/polls/${pollId}/options/${optionId}/photo`,
       ),
     enabled: Boolean(placeId) && enabled,
     retry: false,
-    staleTime: 0,
-    gcTime: 0,
+    staleTime: PLACE_PHOTO_STALE_TIME_MS,
+    gcTime: PLACE_PHOTO_GC_TIME_MS,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });

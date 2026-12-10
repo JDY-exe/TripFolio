@@ -545,7 +545,7 @@ Feature code imports `Combobox` and `ComboboxOption` from the common barrel.
 
 `Avatar` displays a decorative circular profile image with a Lucide user fallback
 when the photo is missing or fails to load. `imageUrl` accepts the profile URL;
-`size="sm"` is 24px and `size="lg"` is 64px. `tone="secondary"` emphasizes a payer.
+`size="sm"` is 24px, `size="md"` is 40px, and `size="lg"` is 64px. `tone="secondary"` emphasizes a payer.
 The surrounding username supplies the accessible name.
 
 `AvatarToggle` is a controlled person selector with `label`, optional `imageUrl`,

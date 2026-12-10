@@ -55,9 +55,19 @@ test('saved coordinates skip lookups and older Google places resolve by ID', asy
   let calls = 0;
   global.fetch = async (url, options) => {
     calls++;
-    assert.equal(url, 'https://places.googleapis.com/v1/places/tower');
-    assert.equal(options.headers['X-Goog-FieldMask'], 'location');
-    return { ok: true, json: async () => ({ location: { latitude: 35.658, longitude: 139.745 } }) };
+    assert.equal(url, 'https://places.googleapis.com/v1/places/tower?languageCode=en');
+    assert.equal(options.headers['X-Goog-FieldMask'], 'location,addressComponents');
+    return {
+      ok: true,
+      json: async () => ({
+        location: { latitude: 35.658, longitude: 139.745 },
+        addressComponents: [
+          { longText: 'Minato City', shortText: 'Minato City', types: ['locality'] },
+          { longText: 'Tokyo', shortText: 'Tokyo', types: ['administrative_area_level_1'] },
+          { longText: 'Japan', shortText: 'JP', types: ['country'] },
+        ],
+      }),
+    };
   };
   const res = { json(body) { this.body = body; return this; }, status() { return this; } };
   const req = { params: { id: 'event' }, user: { id: 'owner' } };
@@ -71,6 +81,14 @@ test('saved coordinates skip lookups and older Google places resolve by ID', asy
   };
   await getEventLocation(req, res);
   assert.deepEqual(res.body.location, { lat: 35.658, lng: 139.745 });
+  assert.deepEqual(event.placeLocation, {
+    city: 'Minato City',
+    region: 'Tokyo',
+    country: 'Japan',
+    countryCode: 'JP',
+    continent: 'Asia',
+  });
+  assert.deepEqual(event.locationSearchTerms, ['minato city', 'tokyo', 'japan', 'asia']);
   await getEventLocation(req, res);
   assert.equal(calls, 1);
 });
