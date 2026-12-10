@@ -2,6 +2,7 @@ import featureFixture from '../fixtures/owned-features.json';
 import { visitAsUser } from './auth';
 
 interface TripMocks {
+  polls?: () => object[];
   events?: () => object[];
   reservations?: (path: string) => object[];
 }
@@ -13,6 +14,9 @@ interface TripMocks {
  * @returns Nothing; Cypress queues the route mocks and browser actions.
  */
 export const visitOwnedTrip = (section?: string, mocks: TripMocks = {}) => {
+  cy.intercept({ method: 'GET', pathname: '/trip/*/polls' }, (request) => {
+    request.reply({ body: mocks.polls?.() ?? [] });
+  });
   cy.intercept(
     { method: 'GET', pathname: '/trip' },
     {

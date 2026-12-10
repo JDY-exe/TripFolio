@@ -1,3 +1,7 @@
+import {
+  ItineraryPollNotice,
+  useItineraryPolls,
+} from '../../polls/ItineraryPolls';
 import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { Button, Skeleton, Text } from '../../../../components/common';
 import type { Itinerary } from '../../../../queries/itineraries';
@@ -54,6 +58,10 @@ const TripReadingView = ({
   supportingContent,
   personalNotes,
 }: TripReadingViewProps) => {
+  const pollContext = useItineraryPolls();
+  const activePolls = (pollContext?.polls ?? []).filter(
+    (poll) => poll.status === 'active',
+  );
   const column = useRef<HTMLElement>(null);
   const [showDayNumbers, setShowDayNumbers] = useState(false);
   const eventsByTime = [...events].sort(
@@ -132,6 +140,7 @@ const TripReadingView = ({
             </Text>
           )}
           {supportingContent}
+          <ItineraryPollNotice />
           {eventsLoading && (
             <div
               role="status"
@@ -150,14 +159,20 @@ const TripReadingView = ({
               </Button>
             </div>
           )}
-          {!eventsLoading && !eventsError && events.length === 0 && (
-            <Text color="muted">No itinerary events.</Text>
-          )}
-          {!eventsLoading && events.length > 0 && (
+          {!eventsLoading &&
+            !eventsError &&
+            events.length === 0 &&
+            activePolls.length === 0 && (
+              <Text color="muted">No itinerary events.</Text>
+            )}
+          {!eventsLoading && (events.length > 0 || activePolls.length > 0) && (
             <div className="space-y-10">
               {days.map((date, index) => (
                 <Fragment key={date}>
-                  {(eventsByDay.get(date)?.length ?? 0) > 0 && (
+                  {((eventsByDay.get(date)?.length ?? 0) > 0 ||
+                    activePolls.some(
+                      (poll) => poll.startTime.slice(0, 10) === date,
+                    )) && (
                     <ItineraryDaySection
                       date={date}
                       dayNumber={index + 1}

@@ -20,6 +20,7 @@ export interface ItineraryAction {
 }
 
 export interface EventData {
+  sourcePollId?: string;
   version: number;
   eventType: EventType;
   reservation?: string | null;

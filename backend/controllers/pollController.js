@@ -1,363 +1,184 @@
-const mongoose = require('mongoose');
-const Poll = require('../models/Poll');
-const Trip = require('../models/trip');
-const { canEditTrip, canReadTrip, getTripRole } = require('../utils/tripAccess');
-const { normalizePollReferenceUrl } = require('../utils/pollReferenceUrl');
+const mongoose = require("mongoose");
+const Poll = require("../models/Poll");
+const Trip = require("../models/trip");
+const {
+  canEditTrip,
+  canReadTrip,
+  getTripRole,
+} = require("../utils/tripAccess");
+const { validatePollDraft } = require("../utils/pollDraft");
+const {
+  lockPollTrip,
+  resolvePoll,
+  enrichProposals,
+} = require("../utils/pollResolution");
+const invalid = (message, status = 400) =>
+  Object.assign(new Error(message), { status });
 
-const MAX_POLL_OPTIONS = 6;
-
-/**
- * Validates and normalizes an optional poll expiration timestamp.
- * @param {unknown} value - Request value for the expiration date.
- * @returns {{expiresAt: Date|null}|{error:string}} A valid timestamp or validation error.
- */
-const validatePollExpiration = (value) => {
-  if (value === undefined || value === null || value === '') {
-    return { expiresAt: null };
-  }
-  const expiresAt = new Date(value);
-  if (Number.isNaN(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) {
-    return { error: 'Choose a future poll expiration date and time.' };
-  }
-  return { expiresAt };
-};
-
-/**
- * Closes an expired active poll and persists the closing timestamp.
- * @param {object} poll - Mongoose poll document.
- * @returns {Promise<boolean>} Whether the poll was closed.
- */
-const closeExpiredPoll = async (poll) => {
-  if (
-    poll.status === 'active' &&
-    poll.expiresAt &&
-    new Date(poll.expiresAt).getTime() <= Date.now()
-  ) {
-    poll.status = 'closed';
-    poll.closedAt = new Date();
-    await poll.save();
-    return true;
-  }
-  return false;
-};
-
-/**
- * Trims and validates a poll question and answer options.
- * @param {object} body - Untrusted request body.
- * @returns {{question: string, options: string[], optionUrls: string[]} | {error: string}} A valid poll draft or validation error.
- */
-const validatePollDraft = (body) => {
-  const question =
-    typeof body?.question === 'string' ? body.question.trim() : '';
-  if (!question || question.length > 160) {
-    return { error: 'Add a poll question no longer than 160 characters.' };
-  }
-
-  if (
-    !Array.isArray(body?.options) ||
-    body.options.length < 2 ||
-    body.options.length > MAX_POLL_OPTIONS
-  ) {
-    return { error: 'A poll must have between two and six options.' };
-  }
-
-  const options = body.options.map((option) =>
-    typeof option === 'string' ? option.trim() : '',
-  );
-  if (options.some((option) => !option || option.length > 120)) {
-    return {
-      error: 'Every poll option must contain up to 120 characters of text.',
-    };
-  }
-
-  if (
-    new Set(options.map((option) => option.toLowerCase())).size !==
-    options.length
-  ) {
-    return { error: 'Poll options must be unique.' };
-  }
-
-  if (body.optionUrls !== undefined && !Array.isArray(body.optionUrls)) {
-    return { error: 'Reference links must be supplied as an array.' };
-  }
-
-  const suppliedUrls = body.optionUrls ?? [];
-  if (suppliedUrls.length > 0 && suppliedUrls.length !== options.length) {
-    return { error: 'Provide one reference-link field for each poll option.' };
-  }
-
-  const normalizedUrls = options.map((_, index) =>
-    normalizePollReferenceUrl(suppliedUrls[index] ?? ''),
-  );
-  const invalidUrl = normalizedUrls.find((result) => result.error);
-  if (invalidUrl) return { error: invalidUrl.error };
-
-  const expiration = validatePollExpiration(body?.expiresAt);
-  if (expiration.error) return { error: expiration.error };
-
-  return {
-    question,
-    options,
-    optionUrls: normalizedUrls.map((result) => result.url ?? ''),
-    expiresAt: expiration.expiresAt,
-  };
-};
-
-/**
- * Lists active polls after confirming the caller can read the trip.
- * @param {import('express').Request} req - Authenticated request with a trip ID.
- * @param {import('express').Response} res - Express response.
- * @returns {Promise<import('express').Response>} The active polls or an API error.
- */
+/** Lists member-only polls, including final results for events chosen by voting. */
 const getTripPolls = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ message: 'Invalid trip ID' });
-    }
-
+    if (!mongoose.isValidObjectId(req.params.id))
+      throw invalid("Invalid trip ID");
     const trip = await Trip.findById(req.params.id);
-    if (!trip || !canReadTrip(trip, req.user.id)) {
-      return res.status(404).json({ message: 'Trip not found' });
-    }
-
-    const polls = await Poll.find({
-      tripId: trip._id,
-    }).sort({ createdAt: -1 });
-    await Promise.all(polls.map((poll) => closeExpiredPoll(poll)));
-    return res.status(200).json(polls);
+    if (!trip || !canReadTrip(trip, req.user.id))
+      throw invalid("Trip not found", 404);
+    const polls = await Poll.find({ tripId: trip._id }).sort({ startTime: 1 });
+    return res.json(polls);
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return res.status(error.status || 500).json({ message: error.message });
   }
 };
 
-/**
- * Adds or changes one authenticated member's vote on an active poll.
- * @param {import('express').Request} req - Request containing trip, poll, and option IDs.
- * @param {import('express').Response} res - Express response.
- * @returns {Promise<import('express').Response>} The updated poll vote summary or an API error.
- */
-const submitPollVote = async (req, res) => {
+/** Runs every poll mutation under the same trip/document locks and rechecks authorization. */
+const mutatePoll = (action) => async (req, res) => {
   try {
     if (
       !mongoose.isValidObjectId(req.params.id) ||
-      !mongoose.isValidObjectId(req.params.pollId)
-    ) {
-      return res.status(400).json({ message: 'Invalid trip or poll ID' });
-    }
-
+      (req.params.pollId && !mongoose.isValidObjectId(req.params.pollId))
+    )
+      throw invalid("Invalid trip or poll ID");
+    const result = await mongoose.connection.transaction(async (session) => {
+      const existingTrip = await Trip.findById(req.params.id, null, {
+        session,
+      });
+      if (!existingTrip || !getTripRole(existingTrip, req.user.id))
+        throw invalid("Trip not found", 404);
+      if (existingTrip.archived)
+        throw invalid("Archived trips are read-only", 409);
+      const trip = await lockPollTrip(existingTrip._id, session);
+      if (!trip) throw invalid("Archived trips are read-only", 409);
+      let poll;
+      if (req.params.pollId) {
+        poll = await Poll.findOne(
+          { _id: req.params.pollId, tripId: trip._id },
+          null,
+          { session },
+        );
+        if (!poll) throw invalid("Poll not found", 404);
+      }
+      const isCreator = poll && String(poll.createdBy) === String(req.user.id);
+      const canManage = isCreator || getTripRole(trip, req.user.id) === "owner";
+      if (action === "create" && !canEditTrip(trip, req.user.id))
+        throw invalid("Only editors can create polls", 403);
+      if (
+        action === "update" &&
+        (!isCreator || !canEditTrip(trip, req.user.id))
+      )
+        throw invalid(
+          "Only the poll creator with editing access can edit this poll",
+          403,
+        );
+      if (["close", "cancel"].includes(action) && !canManage)
+        throw invalid(
+          "Only the poll creator or trip owner can manage this poll",
+          403,
+        );
+      if (poll?.status === "active" && poll.expiresAt <= new Date()) {
+        await resolvePoll(poll, trip, session);
+        if (action !== "close")
+          return {
+            poll,
+            error: "Voting has ended. The winning event has been added.",
+            status: 409,
+          };
+      }
+      if (action === "close" && poll.status === "closed") return { poll };
+      if (action === "cancel" && poll.status === "cancelled") return { poll };
+      if (poll && poll.status !== "active")
+        throw invalid("This poll is read-only", 409);
+      if (action === "create" || action === "update") {
+        if (poll && (poll.votes.length || poll.votingStartedAt))
+          throw invalid("Poll details cannot change after the first vote", 409);
+        const draft = validatePollDraft(req.body, trip);
+        if (draft.error) throw invalid(draft.error);
+        draft.options = await enrichProposals(draft.options);
+        if (action === "create")
+          poll = new Poll({
+            ...draft,
+            tripId: trip._id,
+            createdBy: req.user.id,
+          });
+        else poll.set(draft);
+        await poll.save({ session });
+      }
+      if (action === "vote") {
+        const optionId = req.body?.optionId;
+        if (!poll.options.some((option) => String(option._id) === optionId))
+          throw invalid("Select a valid poll option.");
+        poll.votes = poll.votes.filter(
+          (vote) => String(vote.userId) !== String(req.user.id),
+        );
+        poll.votingStartedAt ??= new Date();
+        poll.votes.push({ userId: req.user.id, optionId });
+        await poll.save({ session });
+      }
+      if (action === "removeVote") {
+        if (poll.votes.length > 0)
+          poll.votingStartedAt ??= poll.createdAt ?? new Date();
+        poll.votes = poll.votes.filter(
+          (vote) => String(vote.userId) !== String(req.user.id),
+        );
+        await poll.save({ session });
+      }
+      if (action === "close") await resolvePoll(poll, trip, session);
+      if (action === "cancel") {
+        poll.status = "cancelled";
+        poll.closedAt = new Date();
+        await poll.save({ session });
+      }
+      return { poll };
+    });
+    if (result.error)
+      return res
+        .status(result.status)
+        .json({ message: result.error, poll: result.poll });
+    return res.status(action === "create" ? 201 : 200).json(result.poll);
+  } catch (error) {
+    return res
+      .status(error.status || (error.name === "ValidationError" ? 400 : 500))
+      .json({ message: error.message });
+  }
+};
+/** Loads proposal photos only for people allowed to read the containing trip. */
+const getPollOptionPhoto = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    if (
+      ![req.params.id, req.params.pollId, req.params.optionId].every((id) =>
+        mongoose.isValidObjectId(id),
+      )
+    )
+      throw invalid("Invalid trip, poll, or option ID");
     const trip = await Trip.findById(req.params.id);
-    if (!trip || !canReadTrip(trip, req.user.id)) {
-      return res.status(404).json({ message: 'Trip not found' });
-    }
-    if (trip.archived) {
-      return res.status(409).json({ message: 'Archived trips are read-only' });
-    }
-
+    if (!trip || !canReadTrip(trip, req.user.id))
+      throw invalid("Poll not found", 404);
     const poll = await Poll.findOne({
       _id: req.params.pollId,
       tripId: trip._id,
     });
-    if (!poll) {
-      return res.status(404).json({ message: 'Poll not found' });
-    }
-    if (poll.status !== 'active') {
-      return res.status(409).json({ message: 'Closed polls are read-only' });
-    }
-    await closeExpiredPoll(poll);
-    if (poll.status !== 'active') {
-      return res.status(409).json({ message: 'Closed polls are read-only' });
-    }
-
-    const optionIndex = req.body?.optionIndex;
-    if (
-      !Number.isInteger(optionIndex) ||
-      optionIndex < 0 ||
-      optionIndex >= poll.options.length
-    ) {
-      return res.status(400).json({ message: 'Select a valid poll option.' });
-    }
-
-    poll.votes = (poll.votes ?? []).filter(
-      (vote) => String(vote.userId) !== String(req.user.id),
+    const option = poll?.options.find(
+      (option) => String(option._id) === req.params.optionId,
     );
-    poll.votes.push({
-      userId: req.user.id,
-      optionIndex,
-    });
-    await poll.save();
-
-    const voteCounts = poll.options.map((_, index) =>
-      poll.votes.filter((vote) => vote.optionIndex === index).length,
+    if (!option) throw invalid("Poll option not found", 404);
+    const photo = await require("../utils/placePhoto").getPlacePhoto(
+      option.placeId,
     );
-    const userVote = poll.votes.find(
-      (vote) => String(vote.userId) === String(req.user.id),
-    )?.optionIndex;
-
-    return res.status(200).json({
-      poll,
-      voteCounts,
-      totalVotes: poll.votes.length,
-      userVote,
-    });
+    return res.json({ photo });
   } catch (error) {
-    return res.status(500).json({ message: error.message });
+    return res.status(error.status || 502).json({
+      message: error.status ? error.message : "Could not load place photo",
+    });
   }
 };
-
-/**
- * Creates a poll for an editable, active trip.
- * @param {import('express').Request} req - Authenticated request containing the poll draft.
- * @param {import('express').Response} res - Express response.
- * @returns {Promise<import('express').Response>} The saved poll or an API error.
- */
-const createTripPoll = async (req, res) => {
-  try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
-      return res.status(400).json({ message: 'Invalid trip ID' });
-    }
-
-    const trip = await Trip.findById(req.params.id);
-    if (!trip || !getTripRole(trip, req.user.id)) {
-      return res.status(404).json({ message: 'Trip not found' });
-    }
-    if (trip.archived) {
-      return res.status(409).json({ message: 'Archived trips are read-only' });
-    }
-    if (!canEditTrip(trip, req.user.id)) {
-      return res.status(403).json({ message: 'Trip is read-only for this member' });
-    }
-
-    const draft = validatePollDraft(req.body);
-    if (draft.error) {
-      return res.status(400).json({ message: draft.error });
-    }
-
-    const poll = new Poll({
-      tripId: trip._id,
-      createdBy: req.user.id,
-      question: draft.question,
-      options: draft.options,
-      optionUrls: draft.optionUrls,
-      expiresAt: draft.expiresAt,
-    });
-    await poll.save();
-    return res.status(201).json(poll);
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-/**
- * Updates an active poll owned by an editable trip member.
- * @param {import('express').Request} req - Authenticated request with trip and poll IDs.
- * @param {import('express').Response} res - Express response.
- * @returns {Promise<import('express').Response>} The updated poll or an API error.
- */
-const updateTripPoll = async (req, res) => {
-  try {
-    if (
-      !mongoose.isValidObjectId(req.params.id) ||
-      !mongoose.isValidObjectId(req.params.pollId)
-    ) {
-      return res.status(400).json({ message: 'Invalid trip or poll ID' });
-    }
-
-    const trip = await Trip.findById(req.params.id);
-    if (!trip || !getTripRole(trip, req.user.id)) {
-      return res.status(404).json({ message: 'Trip not found' });
-    }
-    if (trip.archived) {
-      return res.status(409).json({ message: 'Archived trips are read-only' });
-    }
-    if (!canEditTrip(trip, req.user.id)) {
-      return res.status(403).json({ message: 'Trip is read-only for this member' });
-    }
-
-    const poll = await Poll.findOne({
-      _id: req.params.pollId,
-      tripId: trip._id,
-    });
-    if (!poll) {
-      return res.status(404).json({ message: 'Poll not found' });
-    }
-    if (String(poll.createdBy) !== String(req.user.id)) {
-      return res.status(403).json({ message: 'Only the poll creator can edit this poll' });
-    }
-    if (poll.status !== 'active') {
-      return res.status(409).json({ message: 'Closed polls are read-only' });
-    }
-
-    const draft = validatePollDraft(req.body);
-    if (draft.error) {
-      return res.status(400).json({ message: draft.error });
-    }
-
-    poll.question = draft.question;
-    poll.options = draft.options;
-    poll.optionUrls = draft.optionUrls;
-    poll.expiresAt = draft.expiresAt;
-    await poll.save();
-    return res.status(200).json(poll);
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-};
-
-/**
- * Manually closes an active poll as its creator or as the trip owner.
- * @param {import('express').Request} req - Request containing trip and poll IDs.
- * @param {import('express').Response} res - Express response.
- * @returns {Promise<import('express').Response>} The closed poll or an API error.
- */
-const closeTripPoll = async (req, res) => {
-  try {
-    if (
-      !mongoose.isValidObjectId(req.params.id) ||
-      !mongoose.isValidObjectId(req.params.pollId)
-    ) {
-      return res.status(400).json({ message: 'Invalid trip or poll ID' });
-    }
-
-    const trip = await Trip.findById(req.params.id);
-    if (!trip || !canReadTrip(trip, req.user.id)) {
-      return res.status(404).json({ message: 'Trip not found' });
-    }
-    if (trip.archived) {
-      return res.status(409).json({ message: 'Archived trips are read-only' });
-    }
-
-    const poll = await Poll.findOne({
-      _id: req.params.pollId,
-      tripId: trip._id,
-    });
-    if (!poll) {
-      return res.status(404).json({ message: 'Poll not found' });
-    }
-
-    const isOwner = String(trip.ownerId) === String(req.user.id);
-    const isCreator = String(poll.createdBy) === String(req.user.id);
-    if (!isOwner && !isCreator) {
-      return res.status(403).json({ message: 'Only the poll creator or trip owner can close this poll' });
-    }
-    if (poll.status === 'closed') {
-      return res.status(200).json(poll);
-    }
-
-    poll.status = 'closed';
-    poll.closedAt = new Date();
-    await poll.save();
-    return res.status(200).json(poll);
-  } catch (error) {
-    return res.status(500).json({ message: error.message });
-  }
-};
-
 module.exports = {
-  closeTripPoll,
-  closeExpiredPoll,
-  createTripPoll,
   getTripPolls,
-  submitPollVote,
-  updateTripPoll,
+  getPollOptionPhoto,
+  removePollVote: mutatePoll("removeVote"),
   validatePollDraft,
+  createTripPoll: mutatePoll("create"),
+  updateTripPoll: mutatePoll("update"),
+  submitPollVote: mutatePoll("vote"),
+  closeTripPoll: mutatePoll("close"),
+  cancelTripPoll: mutatePoll("cancel"),
 };

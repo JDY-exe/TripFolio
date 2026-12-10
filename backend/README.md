@@ -57,3 +57,31 @@ The transaction covers invitation creation only. Creating the trip, itinerary,
 and cover are separate operations. A failed invitation batch leaves the trip
 saved. A lost HTTP response can leave the client unsure whether the whole batch
 committed; requests are not automatically retried.
+
+## Itinerary polls
+
+Polls now contain complete Activity/Restaurant proposals for a shared itinerary
+slot. Before deploying this schema, run `npm run polls:delete-legacy` from
+`backend` against the intended `MONGO_URI`. This one-time command deletes old
+text-only polls and leaves events and new proposal polls alone. No legacy API
+payload compatibility is provided.
+
+The API process starts a deadline sweep after MongoDB connects, then repeats it
+every 30 seconds. Startup catches overdue polls; archived trips are skipped.
+Resolution uses the same MongoDB transaction support as reservations and a unique
+partial `Event.sourcePollId` index. Ensure normal Mongoose index creation is
+enabled (or create that index during deployment). Failed sweeps log the poll ID
+and retry on the next pass. Multiple API processes may safely run the worker.
+
+The winner is the first highest-voted proposal in original option order; with
+no votes, the first proposal wins. Closure and event creation commit together.
+Generated events have no booking and zero cost, and do not create ledger expenses.
+Deleting a generated event does not reopen voting or recreate it.
+
+Poll creation accepts a `deadlinePreset` of `24hr`, `3days`, `week`, `tripStart`,
+or `custom`. Relative deadlines are calculated on the server at publication;
+custom deadlines use `expiresAt`. Every deadline must precede the event start.
+Members can remove their own ballot with `DELETE /trip/:id/polls/:pollId/vote`.
+Proposal details stay locked after the first vote, even if all ballots are later
+removed. Proposal photo lookups use the member-only
+`GET /trip/:id/polls/:pollId/options/:optionId/photo` endpoint.

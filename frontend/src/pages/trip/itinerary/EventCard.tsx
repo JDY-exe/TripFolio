@@ -1,4 +1,11 @@
-import { ChevronDown, Clock3, MapPin, Pencil, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  Clock3,
+  MapPin,
+  Pencil,
+  Trash2,
+  Vote,
+} from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, IconButton, Text } from '../../../components/common';
@@ -12,6 +19,7 @@ interface EventCardProps {
   event: EventData;
   onEdit?: (event: EventData) => void;
   onDelete?: (event: EventData) => void;
+  onViewPollResults?: () => void;
   readOnly?: boolean;
   size?: 'md' | 'lg';
 }
@@ -42,6 +50,7 @@ const EventCard = ({
   event,
   onEdit,
   onDelete,
+  onViewPollResults,
   readOnly = false,
   size = 'md',
 }: EventCardProps): ReactNode => {
@@ -132,7 +141,23 @@ const EventCard = ({
               </Text>
             </div>
 
-            <EventTypeBadge event={event} />
+            {(event.eventType !== 'activity' || Boolean(onViewPollResults)) && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <EventTypeBadge event={event} />
+                {onViewPollResults && (
+                  <button
+                    type="button"
+                    data-cy="event-poll-chip"
+                    aria-haspopup="dialog"
+                    onClick={onViewPollResults}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-primary-container px-2.5 py-1 text-xs font-medium text-on-primary-container motion-safe:transition-colors hover:bg-primary hover:text-on-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <Vote aria-hidden size={14} />
+                    Chosen by poll
+                  </button>
+                )}
+              </div>
+            )}
             <Text
               variant="label"
               color="primary"

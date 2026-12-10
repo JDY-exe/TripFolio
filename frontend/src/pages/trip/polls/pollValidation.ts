@@ -1,32 +1,11 @@
+import type { Poll } from '../../../queries/polls';
+
 export interface PollDraftErrors {
   question?: string;
   options: (string | undefined)[];
   optionUrls: (string | undefined)[];
   form?: string;
 }
-
-/**
- * Finds the options tied for the highest vote count.
- * @param options - Poll option labels.
- * @param votes - User ballots associated with the poll.
- * @returns Zero-based indexes for every highest-voted option.
- */
-export const getPollWinnerIndexes = (
-  options: string[],
-  votes: Array<{ optionIndex: number }> = [],
-): number[] => {
-  if (options.length === 0) return [];
-  const counts = options.map(
-    (_, index) => votes.filter((vote) => vote.optionIndex === index).length,
-  );
-  const highestCount = Math.max(...counts);
-  if (highestCount === 0) return [];
-  return counts.reduce<number[]>(
-    (indexes, count, index) =>
-      count === highestCount ? [...indexes, index] : indexes,
-    [],
-  );
-};
 
 /**
  * Formats an ISO timestamp for a native local-datetime input.
@@ -41,24 +20,6 @@ export const formatPollExpirationInput = (value?: string): string => {
     date.getTime() - date.getTimezoneOffset() * 60_000,
   );
   return localDate.toISOString().slice(0, 16);
-};
-
-/**
- * Validates an optional poll auto-close date.
- * @param value - Native datetime-local value.
- * @param now - Optional current time used for deterministic validation.
- * @returns An inline validation message or undefined when valid.
- */
-export const getPollExpirationError = (
-  value: string,
-  now = Date.now(),
-): string | undefined => {
-  if (!value) return undefined;
-  const timestamp = new Date(value).getTime();
-  if (Number.isNaN(timestamp) || timestamp <= now) {
-    return 'Choose a future date and time.';
-  }
-  return undefined;
 };
 
 /**
@@ -162,4 +123,22 @@ export const getPollDraftErrors = (
   });
 
   return errors;
+};
+
+/** Formats a slot using the itinerary's existing UTC wall-clock convention. @param value ISO timestamp. @returns Readable itinerary date and time. */
+export const formatPollSlot = (value: string): string =>
+  new Date(value).toLocaleString(undefined, {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+/** Returns the first highest-voted proposal according to published option order. @param poll Poll and current ballots. @returns Winning proposal. */
+export const getWinningProposal = (poll: Poll) => {
+  const counts = poll.options.map(
+    (option) =>
+      poll.votes.filter((vote) => vote.optionId === option._id).length,
+  );
+  return poll.options[counts.indexOf(Math.max(...counts))];
 };

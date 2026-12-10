@@ -19,7 +19,7 @@ import SharedTripItinerary from './itinerary/reading/SharedTripItinerary';
 import LedgerView from './ledger/LedgerView';
 import LogisticsView from './logistics/LogisticsView';
 import TripSettings from './TripSettings';
-import PollsView from './polls/PollsView';
+import { ItineraryPollProvider } from './polls/ItineraryPolls';
 
 /**
  * Presents shared trip sections, with archived trips restricted to browsing.
@@ -41,6 +41,9 @@ const Trip = ({ archived = false }: { archived?: boolean }) => {
   )
     ? (requestedSection as TripSection)
     : 'itinerary';
+
+  if (requestedSection === 'polls')
+    return <Navigate to={`?section=itinerary`} replace />;
 
   if (id && isPending) return <Text color="muted">Loading trip...</Text>;
   // Membership endpoints hide inaccessible trips with 404; the public endpoint independently checks visibility.
@@ -64,13 +67,19 @@ const Trip = ({ archived = false }: { archived?: boolean }) => {
       <div
         className={`mt-10 grid gap-5 ${section === 'settings' || (section === 'itinerary' && readOnly) ? '' : 'lg:grid-cols-[2fr_1fr]'}`}
       >
-        {section === 'itinerary' && readOnly && trip && (
-          <SharedTripItinerary
-            trip={trip}
-            archived={archived || trip.archived}
-          />
+        {section === 'itinerary' && trip && (
+          <ItineraryPollProvider
+            trip={{ ...trip, archived: archived || trip.archived }}
+          >
+            {readOnly && (
+              <SharedTripItinerary
+                trip={trip}
+                archived={archived || trip.archived}
+              />
+            )}
+            {!readOnly && <ItineraryView />}
+          </ItineraryPollProvider>
         )}
-        {section === 'itinerary' && !readOnly && <ItineraryView />}
         {section === 'ledger' && (
           <LedgerView
             readOnly={readOnly}
@@ -79,7 +88,6 @@ const Trip = ({ archived = false }: { archived?: boolean }) => {
         )}
         {section === 'logistics' && <LogisticsView readOnly={readOnly} />}
         {section === 'album' && <AlbumView readOnly={readOnly} />}
-        {section === 'polls' && <PollsView readOnly={readOnly} />}
         {section === 'settings' && <TripSettings readOnly={readOnly} />}
       </div>
 

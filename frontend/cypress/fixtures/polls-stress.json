@@ -1,0 +1,68 @@
+{
+  "_id": "64b000000000000000000050",
+  "tripId": "64b000000000000000000001",
+  "createdBy": "64b000000000000000000002",
+  "question": "Which place should we explore together on our first evening in the city?",
+  "startTime": "2030-04-01T18:00:00.000Z",
+  "endTime": "2030-04-01T19:30:00.000Z",
+  "expiresAt": "2030-03-31T12:00:00.000Z",
+  "createdAt": "2026-12-09T12:00:00.000Z",
+  "options": [
+    {
+      "_id": "64b000000000000000000060",
+      "title": "Waterfront Botanical Gardens and Sculpture Walk",
+      "address": "12345 Waterfront Promenade, Building 12, Entrance beside the sculpture garden, Miami, Florida 33132",
+      "eventType": "activity",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": ""
+    },
+    {
+      "_id": "64b000000000000000000061",
+      "title": "Harbor History Museum",
+      "address": "12345 Waterfront Promenade, Building 12, Entrance beside the sculpture garden, Miami, Florida 33132",
+      "eventType": "activity",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": ""
+    },
+    {
+      "_id": "64b000000000000000000062",
+      "title": "Seaside Contemporary Art Gallery",
+      "address": "12345 Waterfront Promenade, Building 12, Entrance beside the sculpture garden, Miami, Florida 33132",
+      "eventType": "activity",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": ""
+    },
+    {
+      "_id": "64b000000000000000000063",
+      "title": "Old Town Walking Tour",
+      "address": "12345 Waterfront Promenade, Building 12, Entrance beside the sculpture garden, Miami, Florida 33132",
+      "eventType": "activity",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": ""
+    },
+    {
+      "_id": "64b000000000000000000064",
+      "title": "City Aquarium",
+      "address": "12345 Waterfront Promenade, Building 12, Entrance beside the sculpture garden, Miami, Florida 33132",
+      "eventType": "activity",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": ""
+    },
+    {
+      "_id": "64b000000000000000000065",
+      "title": "Oceanfront Evening Market",
+      "address": "12345 Waterfront Promenade, Building 12, Entrance beside the sculpture garden, Miami, Florida 33132",
+      "eventType": "activity",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": ""
+    }
+  ],
+  "status": "active",
+  "votes": []
+}

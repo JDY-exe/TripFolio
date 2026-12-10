@@ -2,10 +2,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import IconButton from '../IconButton';
+import Button from '../Button';
+import { ChevronDown } from 'lucide-react';
 
 export interface DropdownMenuItem {
   /** Visible action name and accessible menu item text. */
   label: string;
+  /** Stable automation hook for this action. */
+  dataCy?: string;
   /** Optional icon shown before the action name. */
   icon?: ReactNode;
   /** Applies the error color treatment to destructive actions. */
@@ -17,6 +21,10 @@ export interface DropdownMenuItem {
 export interface DropdownMenuProps {
   /** Accessible name for the icon-only menu trigger. */
   label: string;
+  /** Optional visible label; omitted for an icon-only trigger. */
+  triggerLabel?: string;
+  /** Stable automation hook for the trigger. */
+  'data-cy'?: string;
   /** Icon shown inside the menu trigger. */
   icon: ReactNode;
   /** Actions rendered in the menu. */
@@ -32,7 +40,14 @@ export interface DropdownMenuProps {
  * @param props - Trigger details, menu actions, and optional wrapper classes.
  * @returns An icon button and its conditionally rendered action menu.
  */
-const DropdownMenu = ({ label, icon, items, className }: DropdownMenuProps) => {
+const DropdownMenu = ({
+  label,
+  icon,
+  items,
+  className,
+  triggerLabel,
+  'data-cy': dataCy,
+}: DropdownMenuProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const menuId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -180,29 +195,43 @@ const DropdownMenu = ({ label, icon, items, className }: DropdownMenuProps) => {
     item.onSelect();
   };
 
+  const triggerProps = {
+    disabled: items.length === 0,
+    'data-cy': dataCy,
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': isOpen,
+    'aria-controls': isOpen ? menuId : undefined,
+    onClick: () => (isOpen ? closeMenu(false) : openMenu()),
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        openMenu(0);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        openMenu(items.length - 1);
+      }
+    },
+  };
+
   return (
     <div
       ref={rootRef}
       className={['relative inline-flex', className].filter(Boolean).join(' ')}
     >
-      <IconButton
-        label={label}
-        icon={icon}
-        disabled={items.length === 0}
-        aria-haspopup="menu"
-        aria-expanded={isOpen}
-        aria-controls={menuId}
-        onClick={() => (isOpen ? closeMenu(false) : openMenu())}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            openMenu(0);
-          } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            openMenu(items.length - 1);
-          }
-        }}
-      />
+      {!triggerLabel && (
+        <IconButton label={label} icon={icon} {...triggerProps} />
+      )}
+      {triggerLabel && (
+        <Button
+          variant="ghost"
+          aria-label={label}
+          leadingIcon={icon}
+          trailingIcon={<ChevronDown aria-hidden size={16} />}
+          {...triggerProps}
+        >
+          {triggerLabel}
+        </Button>
+      )}
       {isOpen &&
         createPortal(
           <div
@@ -218,6 +247,7 @@ const DropdownMenu = ({ label, icon, items, className }: DropdownMenuProps) => {
                 key={item.label}
                 type="button"
                 role="menuitem"
+                data-cy={item.dataCy}
                 onClick={() => selectItem(item)}
                 className={`flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-full px-3 text-left text-label outline-none transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
                   item.tone === 'danger'

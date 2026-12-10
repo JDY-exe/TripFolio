@@ -100,6 +100,9 @@ describe('reservation-linked itinerary cache', () => {
         path === '/logistics/hotels' ? [hotelReservation] : [],
     });
     cy.get(
+      `[data-cy="add-to-day-${hotelReservation.startTime.slice(0, 10)}"]`,
+    ).click();
+    cy.get(
       `[data-cy="add-event-${hotelReservation.startTime.slice(0, 10)}"]`,
     ).click();
     cy.get('[data-cy="event-type"]').select('hotel_checkin');
@@ -112,6 +115,9 @@ describe('reservation-linked itinerary cache', () => {
     cy.get(
       `[data-cy="event-card-${reservationEvent._id}"] [data-cy="event-type-badge"]`,
     ).should('contain.text', 'Hotel check-in');
+    cy.get(
+      `[data-cy="add-to-day-${hotelReservation.startTime.slice(0, 10)}"]`,
+    ).click();
     cy.get(
       `[data-cy="add-event-${hotelReservation.startTime.slice(0, 10)}"]`,
     ).click();

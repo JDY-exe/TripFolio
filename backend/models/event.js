@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const { EVENT_TYPE, RESERVATION_EVENT_TYPES } = require('../utils/eventTypes');
 
 const eventSchema = new mongoose.Schema({
+  sourcePollId: { type: mongoose.Schema.Types.ObjectId, ref: 'Poll' },
   itineraryID: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Itinerary',
@@ -54,6 +55,8 @@ const eventSchema = new mongoose.Schema({
     default: 0
   }
 }, { timestamps: true });
+
+eventSchema.index({ sourcePollId: 1 }, { unique: true, partialFilterExpression: { sourcePollId: { $type: 'objectId' } } });
 
 eventSchema.index({ reservation: 1, itineraryID: 1 }, { name: 'reservation_itinerary_events' });
 eventSchema.index({ reservation: 1, eventType: 1 }, {

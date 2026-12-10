@@ -61,6 +61,7 @@ describe('trip itinerary', () => {
       request.reply({ body: savedEvent });
     }).as('createEvent');
     visitOwnedTrip(undefined, { events: () => events });
+    cy.get('[data-cy="add-to-day-2030-04-01"]').click();
     cy.get('[data-cy="add-event-2030-04-01"]').click();
     cy.get('[data-cy="event-title"]').type(featureFixture.event.title);
     cy.get('[data-cy="event-start"]').clear().type('11:00');
@@ -142,6 +143,7 @@ describe('trip itinerary', () => {
       request.reply({ body: { ...featureFixture.event, ...request.body } });
     }).as('createEvent');
     visitOwnedTrip();
+    cy.get('[data-cy="add-to-day-2030-04-01"]').click();
     cy.get('[data-cy="add-event-2030-04-01"]').click();
     cy.get('[data-cy="event-title"]').type('Morning walk');
     cy.get('[data-cy="event-address"]').type('A local beach');

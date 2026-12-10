@@ -224,7 +224,7 @@ describe('trip reading layout', () => {
       cy.get(`[data-cy="event-card-${fixture.event._id}"]`).should('exist');
       cy.get('@memberTrip.all').should('have.length', 1);
       cy.get('[data-cy="description-edit"]').should('not.exist');
-      cy.get('[data-cy^="add-event-"]').should('not.exist');
+      cy.get('[data-cy^="add-to-day-"]').should('not.exist');
       cy.get('[data-cy="nav-ledger"]').should('not.exist');
       cy.get('[data-cy="nav-logistics"]').should('not.exist');
       cy.get('[data-cy="archived-itinerary-notes"]').should('not.exist');
@@ -295,7 +295,7 @@ describe('trip reading layout', () => {
       `By ${fixture.user.username}`,
     );
     cy.get('[data-cy="description-edit"]').should('not.exist');
-    cy.get('[data-cy^="add-event-"]').should('not.exist');
+    cy.get('[data-cy^="add-to-day-"]').should('not.exist');
     cy.get('[data-cy="archived-itinerary-notes"]').should('not.exist');
   });
 

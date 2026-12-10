@@ -1,0 +1,32 @@
+{
+  "_id": "64b000000000000000000050",
+  "tripId": "64b000000000000000000001",
+  "createdBy": "64b000000000000000000002",
+  "question": "Where should we have dinner?",
+  "startTime": "2030-04-01T18:00:00.000Z",
+  "endTime": "2030-04-01T19:30:00.000Z",
+  "expiresAt": "2030-03-31T12:00:00.000Z",
+  "createdAt": "2026-12-09T12:00:00.000Z",
+  "options": [
+    {
+      "_id": "64b000000000000000000051",
+      "title": "Harbor Cafe",
+      "address": "10 Harbor Road, Miami",
+      "eventType": "restaurant",
+      "placeId": null,
+      "notes": "Outdoor tables available",
+      "referenceUrl": "https://example.com/cafe"
+    },
+    {
+      "_id": "64b000000000000000000052",
+      "title": "Garden Bistro",
+      "address": "22 Garden Avenue, Miami",
+      "eventType": "restaurant",
+      "placeId": null,
+      "notes": "Vegetarian menu",
+      "referenceUrl": ""
+    }
+  ],
+  "status": "active",
+  "votes": []
+}

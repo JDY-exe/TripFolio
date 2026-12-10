@@ -1,0 +1,10 @@
+{
+  "placeIds": ["poll-place-cafe", "poll-place-bistro"],
+  "photo": {
+    "url": "http://127.0.0.1:3101/__poll-option-photo.png",
+    "sourceUrl": "https://maps.google.com/place",
+    "authorAttributions": [
+      { "displayName": "Photo Author", "uri": "https://example.com/author" }
+    ]
+  }
+}
